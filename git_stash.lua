@@ -1,4 +1,4 @@
--- git_stash.lua
+-- File: lua/git_stash.lua
 -- SPDX-License-Identifier: Apache-2.0
 -- Copyright 2026 reeloc10
 
@@ -57,11 +57,13 @@ function M.setup(opts)
 
       render_stash_list()
 
-      -- Helper to reload original file buffer from disk
+      -- Helper to reload original file buffer from session state safely
       local function reload_buffer()
-        if vim.api.nvim_buf_is_valid(ctx.orig_bufnr) then
-          vim.api.nvim_buf_call(ctx.orig_bufnr, function()
-            vim.cmd("e!")
+        local session = ctx.get_session()
+        local target_buf = session and session.orig_bufnr
+        if target_buf and vim.api.nvim_buf_is_valid(target_buf) then
+          vim.api.nvim_buf_call(target_buf, function()
+            vim.cmd.edit({ bang = true })
           end)
         end
       end
@@ -84,26 +86,67 @@ function M.setup(opts)
         end
       end
 
-      -- Dismiss upper vimdiff panes and restore original file buffer above the stash list without breaking session handles
+      -- Helper to load and set diff in the session windows for a given file
+      local function load_and_set_diff(stash_ref, file_path)
+        local parent_res = vim.system({ "git", "show", stash_ref .. "^1:" .. file_path }, { text = true }):wait()
+        local target_res = vim.system({ "git", "show", stash_ref .. ":" .. file_path }, { text = true }):wait()
+
+        local parent_content = (parent_res.code == 0 and parent_res.stdout) or "(file not in stash parent state)"
+        local target_content = (target_res.code == 0 and target_res.stdout) or "(file not present in stash)"
+
+        local left_name = string.format("GitStash://%s^1/%s", stash_ref, file_path)
+        local right_name = string.format("GitStash://%s/%s", stash_ref, file_path)
+
+        -- Wipe any existing buffers with these names to prevent E95 collision on repeated <CR>
+        for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+          if vim.api.nvim_buf_is_valid(bufnr) then
+            local name = vim.api.nvim_buf_get_name(bufnr)
+            if name:match(vim.pesc(left_name)) or name:match(vim.pesc(right_name)) then
+              pcall(vim.api.nvim_buf_delete, bufnr, { force = true })
+            end
+          end
+        end
+
+        -- Temporarily turn off diff mode so window contents update cleanly
+        pcall(vim.cmd, "diffoff!")
+
+        ctx.set_session_diff(
+          parent_content,
+          target_content,
+          left_name,
+          right_name
+        )
+      end
+
+      -- Dismiss upper vimdiff and navigator panes and restore original file buffer above log window
       local function close_diff_preview()
         local session = ctx.get_session()
         if not session then return end
 
         pcall(vim.cmd, "diffoff!")
 
+        -- Close navigator window if valid
+        if session.nav_win and vim.api.nvim_win_is_valid(session.nav_win) then
+          pcall(vim.api.nvim_win_close, session.nav_win, true)
+        end
         -- Close right diff window if valid
         if session.right_win and vim.api.nvim_win_is_valid(session.right_win) then
-          vim.api.nvim_win_close(session.right_win, true)
+          pcall(vim.api.nvim_win_close, session.right_win, true)
         end
-        session.right_win = nil
-        session.right_buf = nil
 
-        -- Restore original buffer into left window instead of destroying session.left_win
+        -- Update the remaining left window directly back to the original file buffer
         if session.left_win and vim.api.nvim_win_is_valid(session.left_win) then
-          if vim.api.nvim_buf_is_valid(ctx.orig_bufnr) then
-            vim.api.nvim_win_set_buf(session.left_win, ctx.orig_bufnr)
+          if session.orig_bufnr and vim.api.nvim_buf_is_valid(session.orig_bufnr) then
+            vim.api.nvim_win_set_buf(session.left_win, session.orig_bufnr)
           end
         end
+
+        session.nav_win = nil
+        session.nav_buf = nil
+        session.right_win = nil
+        session.right_buf = nil
+        session.left_win = nil
+        session.left_buf = nil
 
         if vim.api.nvim_win_is_valid(ctx.log_win) then
           vim.api.nvim_set_current_win(ctx.log_win)
@@ -111,7 +154,7 @@ function M.setup(opts)
         vim.notify("Diff preview closed", vim.log.levels.INFO)
       end
 
-      -- Function triggered on <CR> to inspect stashed file diff in the upper vimdiff windows
+      -- Function triggered on <CR> to inspect selected stash
       local function inspect_selected_stash()
         if not vim.api.nvim_win_is_valid(ctx.log_win) then return end
 
@@ -121,22 +164,52 @@ function M.setup(opts)
         if not stash_idx then return end
 
         local stash = stashes[stash_idx]
+        local stash_ref = stash.ref
 
-        -- A stash commit has multiple parents:
-        -- stash@{N}^1 is HEAD commit when stashed
-        -- stash@{N} is the stashed commit
-        local parent_res = vim.system({ "git", "show", stash.ref .. "^1:" .. ctx.relpath }, { text = true }):wait()
-        local target_res = vim.system({ "git", "show", stash.ref .. ":" .. ctx.relpath }, { text = true }):wait()
+        -- Query changed files for this stash commit via diff-tree
+        local name_res = vim.system({ "git", "diff-tree", "--no-commit-id", "--name-only", "-r", stash_ref }, { text = true }):wait()
 
-        local parent_content = (parent_res.code == 0 and parent_res.stdout) or "(file not in stash parent state)"
-        local target_content = (target_res.code == 0 and target_res.stdout) or "(file not present in stash)"
+        local changed_files = {}
+        if name_res.code == 0 and name_res.stdout then
+          for file in name_res.stdout:gmatch("[^\r\n]+") do
+            if file ~= "" then
+              table.insert(changed_files, file)
+            end
+          end
+        end
 
-        ctx.set_session_diff(
-          parent_content,
-          target_content,
-          string.format("GitStash://%s^1/%s", stash.ref, ctx.relpath),
-          string.format("GitStash://%s/%s", stash.ref, ctx.relpath)
-        )
+        -- Fallback: If diff-tree returned nothing, try listing files via git stash show
+        if #changed_files == 0 then
+          local show_res = vim.system({ "git", "stash", "show", "--name-only", stash_ref }, { text = true }):wait()
+          if show_res.code == 0 and show_res.stdout then
+            for file in show_res.stdout:gmatch("[^\r\n]+") do
+              if file ~= "" then
+                table.insert(changed_files, file)
+              end
+            end
+          end
+        end
+
+        if #changed_files > 0 then
+          -- Populate left-side navigator buffer with changed files
+          ctx.update_navigator(changed_files, stash_ref, function(s_ref, selected_file)
+            load_and_set_diff(s_ref, selected_file)
+          end)
+
+          -- Determine initial file to diff (prioritize ctx.relpath if present in stash, otherwise first file)
+          local initial_file = changed_files[1]
+          for _, f in ipairs(changed_files) do
+            if f == ctx.relpath then
+              initial_file = ctx.relpath
+              break
+            end
+          end
+
+          -- Load initial diff panes
+          load_and_set_diff(stash_ref, initial_file)
+        else
+          vim.notify("No files changed in stash " .. stash_ref, vim.log.levels.WARN)
+        end
       end
 
       -- Action helpers
@@ -194,8 +267,11 @@ function M.setup(opts)
 
       -- Store current changes into a new stash with user-editable message, reload buffer to HEAD, and refresh list
       local function store_stash()
+        local session = ctx.get_session()
+        local target_buf = session and session.orig_bufnr
+
         -- Warn if original file buffer has unsaved changes on disk
-        if vim.api.nvim_buf_is_valid(ctx.orig_bufnr) and vim.bo[ctx.orig_bufnr].modified then
+        if target_buf and vim.api.nvim_buf_is_valid(target_buf) and vim.bo[target_buf].modified then
           local confirm = vim.fn.confirm("Buffer has unsaved changes on disk. Stash anyway?", "&Yes\n&No", 2)
           if confirm ~= 1 then return end
         end
@@ -226,7 +302,7 @@ function M.setup(opts)
       vim.keymap.set("n", "d", drop_stash, { buffer = ctx.log_buf, silent = true, desc = "Drop stash" })
       vim.keymap.set("n", "s", store_stash, { buffer = ctx.log_buf, silent = true, desc = "Store (stash) current changes & reset to HEAD" })
       vim.keymap.set("n", "q", function()
-        ctx.close()
+        pcall(ctx.close)
         vim.notify("Git stash browser closed", vim.log.levels.INFO)
       end, { buffer = ctx.log_buf, silent = true, desc = "Close stash window" })
     end,
