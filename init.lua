@@ -159,6 +159,15 @@ require('fastgrep').setup()
 require('markdown').setup({ auto_enable = false })
 require('lua_dev').setup()
 
+-- If developing out of .../tiny_python_nvim_debugger directly:
+-- vim.opt.runtimepath:prepend(".../tiny_python_nvim_debugger")
+
+require("lua_debugger").setup({
+  sock_path = "/dev/shm/nvim_init_dbg.sock",
+  step_key = "<F10>",
+  continue_key = "<F5>",
+})
+
 -- Quick diagnostic float with feedback if line is clean (<leader>d)
 vim.keymap.set('n', '<leader>d', function()
   local win = vim.diagnostic.open_float()
