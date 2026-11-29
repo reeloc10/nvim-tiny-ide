@@ -10,7 +10,9 @@ local server = uv.new_pipe(false)
 server:bind(sock_path)
 
 local client = nil
-local mode = "step"
+local mode = "step" -- "step" | "next" | "continue"
+local current_depth = 0
+local target_depth = 0
 
 server:listen(1, function(err)
   assert(not err, err)
@@ -18,58 +20,83 @@ server:listen(1, function(err)
   server:accept(client)
 end)
 
--- Block until controller Neovim connects
 while not client do
   uv.run("once")
 end
 
+local function get_stack_depth()
+  local depth = 0
+  while debug.getinfo(depth + 3, "") ~= nil do
+    depth = depth + 1
+  end
+  return depth
+end
+
 local function wait_cmd(payload)
-  -- Send JSON payload + newline delimiter
   client:write(vim.json.encode(payload) .. "\n")
 
-  local cmd = nil
+  local resumed = false
   client:read_start(function(err, data)
     assert(not err, err)
     if data then
       local ok, decoded = pcall(vim.json.decode, vim.trim(data))
       if ok and decoded and decoded.action then
-        cmd = decoded.action
+        mode = decoded.action
+        if mode == "next" then
+          target_depth = current_depth
+        end
+        resumed = true
         client:read_stop()
       end
     end
   end)
 
-  while not cmd do
+  while not resumed do
     uv.run("once")
   end
-  mode = cmd
 end
 
-debug.sethook(function(_, line)
-  local info = debug.getinfo(2, "S")
-  local src = info and info.source or ""
-  -- Only break inside your config files, skip internal C/runtime noise
-  if mode == "step" and src:match("init") then
-    -- Collect local variables for rich IDE display
-    local locals = {}
-    local i = 1
-    while true do
-      local name, val = debug.getlocal(2, i)
-      if not name then break end
-      locals[name] = tostring(val)
-      i = i + 1
-    end
+local cwd = vim.fn.getcwd()
 
-    wait_cmd({
-      type = "break",
-      file = src:gsub("^@", ""),
-      line = line,
-      locals = locals,
-    })
+debug.sethook(function(_, line)
+  if mode == "continue" or line < 1 then
+    return
   end
+
+  local info = debug.getinfo(2, "S")
+  if not info then return end
+
+  local src = info.source or ""
+  local file = (src:sub(1, 1) == "@") and src:sub(2) or ""
+
+  if file == "" or not vim.startswith(file, cwd) then
+    return
+  end
+
+  current_depth = get_stack_depth()
+  if mode == "next" and current_depth > target_depth then
+    return
+  end
+
+  local locals = {}
+  local i = 1
+  while true do
+    local name, val = debug.getlocal(2, i)
+    if not name then break end
+    if name:sub(1, 1) ~= "(" then
+      locals[name] = tostring(val)
+    end
+    i = i + 1
+  end
+
+  wait_cmd({
+    type = "break",
+    file = file,
+    line = line,
+    locals = locals,
+  })
 end, "l")
 
--- Run your actual init.lua
 local config_dir = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":h")
 vim.opt.runtimepath:prepend(config_dir)
 dofile(config_dir .. "/init.lua")

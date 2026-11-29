@@ -164,8 +164,10 @@ require('lua_dev').setup()
 
 require("lua_debugger").setup({
   sock_path = "/dev/shm/nvim_init_dbg.sock",
-  step_key = "<F10>",
-  continue_key = "<F5>",
+  -- Optional leader mappings (omit to use :InitDebugStep / :InitDebugContinue only):
+  step_key = "<leader>bs",
+  next_key = "<leader>bn",
+  continue_key = "<leader>bc",
 })
 
 -- Quick diagnostic float with feedback if line is clean (<leader>d)
