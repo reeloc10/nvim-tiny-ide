@@ -6,10 +6,41 @@ local M = {}
 
 local uv = vim.uv
 local ns = vim.api.nvim_create_namespace("init_debugger")
+local bp_ns_id = vim.api.nvim_create_namespace("init_debugger_bp")
 local pipe = nil
 local code_win = nil
 local locals_buf = nil
 local locals_win = nil
+local last_locals = {}
+local last_globals = {}
+local show_functions = false
+local show_globals = false
+local breakpoints = {} -- array of { file = ..., line = ... }
+
+local function normalize_path(path)
+  local resolved = vim.loop.fs_realpath(path) or vim.fn.fnamemodify(path, ":p")
+  return vim.fs.normalize(resolved)
+end
+
+local function refresh_bp_signs()
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_loaded(bufnr) then
+      vim.api.nvim_buf_clear_namespace(bufnr, bp_ns_id, 0, -1)
+      local cur_file = normalize_path(vim.api.nvim_buf_get_name(bufnr))
+      local line_count = vim.api.nvim_buf_line_count(bufnr)
+
+      for _, bp in ipairs(breakpoints) do
+        if normalize_path(bp.file) == cur_file and bp.line >= 1 and bp.line <= line_count then
+          vim.api.nvim_buf_set_extmark(bufnr, bp_ns_id, bp.line - 1, 0, {
+            sign_text = "●",
+            sign_hl_group = "DiagnosticError",
+            priority = 150,
+          })
+        end
+      end
+    end
+  end
+end
 
 local function ensure_locals_sidebar()
   if not locals_buf or not vim.api.nvim_buf_is_valid(locals_buf) then
@@ -18,6 +49,19 @@ local function ensure_locals_sidebar()
     vim.bo[locals_buf].bufhidden = "hide"
     vim.bo[locals_buf].swapfile = false
     vim.api.nvim_buf_set_name(locals_buf, "DebuggerLocals")
+
+    -- Map <CR> on locals/globals sidebar to inspect table values
+    vim.keymap.set("n", "<CR>", function()
+      local line_num = vim.api.nvim_win_get_cursor(0)[1]
+      local line_text = vim.api.nvim_buf_get_lines(locals_buf, line_num - 1, line_num, false)[1] or ""
+      local var_name = line_text:match("^%s*([%w_]+)%s*=")
+      if var_name then
+        local val = last_locals[var_name] or last_globals[var_name]
+        if val ~= nil then
+          vim.notify(string.format("=== Inspect: %s ===\n%s", var_name, tostring(val)), vim.log.levels.INFO)
+        end
+      end
+    end, { buffer = locals_buf, desc = "Inspect variable under cursor" })
   end
 
   if not locals_win or not vim.api.nvim_win_is_valid(locals_win) then
@@ -30,12 +74,37 @@ local function ensure_locals_sidebar()
   end
 end
 
-local function update_locals_sidebar(locals)
+local function update_locals_sidebar(locals, globals)
+  last_locals = locals or {}
+  last_globals = globals or {}
   ensure_locals_sidebar()
-  local lines = { "=== DEBUG LOCALS ===" }
-  for k, v in pairs(locals or {}) do
-    table.insert(lines, string.format("  %s = %s", k, v))
+
+  local lines = { string.format("=== LOCALS [Funcs: %s] ===", show_functions and "ON" or "OFF") }
+  for k, v in pairs(last_locals) do
+    local str_v = tostring(v)
+    local is_func_or_ud = str_v:match("^<function") or str_v:match("^<userdata") or str_v:match("^<thread")
+
+    if show_functions or not is_func_or_ud then
+      local first_line = str_v:match("([^\n]+)") or str_v
+      if str_v:find("\n") then first_line = "{...}" end
+      table.insert(lines, string.format("  %s = %s", k, first_line))
+    end
   end
+
+  if show_globals then
+    table.insert(lines, "")
+    table.insert(lines, "=== GLOBALS ===")
+    for k, v in pairs(last_globals) do
+      local str_v = tostring(v)
+      local first_line = str_v:match("([^\n]+)") or str_v
+      if str_v:find("\n") then first_line = "{...}" end
+      table.insert(lines, string.format("  %s = %s", k, first_line))
+    end
+  else
+    table.insert(lines, "")
+    table.insert(lines, "=== GLOBALS (:InitDebugToggleGlobals) ===")
+  end
+
   vim.api.nvim_buf_set_lines(locals_buf, 0, -1, false, lines)
 end
 
@@ -46,32 +115,29 @@ local function on_break(msg)
 
   ensure_locals_sidebar()
 
-  -- Find or create code editing window next to sidebar
+  -- Ensure code window is a vertical split to the right of locals sidebar
   if not code_win or not vim.api.nvim_win_is_valid(code_win) then
     vim.api.nvim_set_current_win(locals_win)
     vim.cmd("rightbelow vsplit")
     code_win = vim.api.nvim_get_current_win()
+  else
+    vim.api.nvim_set_current_win(code_win)
   end
 
-  vim.api.nvim_set_current_win(code_win)
   vim.cmd("edit " .. vim.fn.fnameescape(file))
 
   -- Safe cursor positioning: clamp line number to buffer line count
   local bufnr = vim.api.nvim_win_get_buf(code_win)
   local line_count = vim.api.nvim_buf_line_count(bufnr)
-  if lnum > line_count then
-    lnum = line_count
-  end
-  if lnum < 1 then
-    lnum = 1
-  end
+  if lnum > line_count then lnum = line_count end
+  if lnum < 1 then lnum = 1 end
 
   vim.api.nvim_win_set_cursor(code_win, { lnum, 0 })
 
   vim.api.nvim_buf_clear_namespace(bufnr, ns, 0, -1)
   vim.api.nvim_buf_add_highlight(bufnr, ns, "Visual", lnum - 1, 0, -1)
 
-  update_locals_sidebar(msg.locals)
+  update_locals_sidebar(msg.locals, msg.globals)
 end
 
 function M.attach(sock_path)
@@ -92,6 +158,10 @@ function M.attach(sock_path)
       return
     end
 
+    for _, bp in ipairs(breakpoints) do
+      pipe:write(vim.json.encode({ action = "set_breakpoint", file = bp.file, line = bp.line }) .. "\n")
+    end
+
     pipe:read_start(function(read_err, chunk)
       if read_err or not chunk then
         vim.schedule(function()
@@ -100,7 +170,7 @@ function M.attach(sock_path)
         return
       end
 
-      recv_buf = recv_buf .. chunk and recv_buf .. chunk
+      recv_buf = recv_buf .. chunk
       while true do
         local nl = recv_buf:find("\n", 1, true)
         if not nl then break end
@@ -117,52 +187,113 @@ function M.attach(sock_path)
     end)
 
     vim.schedule(function()
-      print("[Debug] Attached! Commands: :InitDebugStep, :InitDebugNext, :InitDebugContinue")
+      print("[Debug] Attached & Breakpoints synced!")
     end)
   end)
 end
 
-function M.send_action(action)
+function M.send_action(action, extra)
   if pipe and not pipe:is_closing() then
-    pipe:write(vim.json.encode({ action = action }) .. "\n")
+    local payload = { action = action }
+    if extra then
+      for k, v in pairs(extra) do payload[k] = v end
+    end
+    pipe:write(vim.json.encode(payload) .. "\n")
   else
     vim.notify("[Debug] Not attached to a debugee socket.", vim.log.levels.WARN)
   end
+end
+
+local function toggle_breakpoint()
+  local file = normalize_path(vim.api.nvim_buf_get_name(0))
+  local line = vim.api.nvim_win_get_cursor(0)[1]
+
+  if file == "" then
+    vim.notify("[Debug] Cannot set breakpoint on nameless buffer.", vim.log.levels.WARN)
+    return
+  end
+
+  local found_idx = nil
+  for i, bp in ipairs(breakpoints) do
+    if normalize_path(bp.file) == file and bp.line == line then
+      found_idx = i
+      break
+    end
+  end
+
+  if found_idx then
+    table.remove(breakpoints, found_idx)
+    M.send_action("remove_breakpoint", { file = file, line = line })
+    vim.notify(string.format("[Debug] Removed breakpoint ● at %s:%d", vim.fn.fnamemodify(file, ":t"), line), vim.log.levels.INFO)
+  else
+    table.insert(breakpoints, { file = file, line = line })
+    M.send_action("set_breakpoint", { file = file, line = line })
+    vim.notify(string.format("[Debug] Added breakpoint ● at %s:%d", vim.fn.fnamemodify(file, ":t"), line), vim.log.levels.INFO)
+  end
+
+  refresh_bp_signs()
+end
+
+local function list_breakpoints()
+  if #breakpoints == 0 then
+    vim.notify("[Debug] No active breakpoints.", vim.log.levels.INFO)
+    return
+  end
+  local lines = { string.format("Active Breakpoints (%d):", #breakpoints) }
+  for i, bp in ipairs(breakpoints) do
+    table.insert(lines, string.format("  ● [%d] %s:%d", i, vim.fn.fnamemodify(bp.file, ":t"), bp.line))
+  end
+  vim.notify(table.concat(lines, "\n"), vim.log.levels.INFO)
+end
+
+local function clear_breakpoints()
+  breakpoints = {}
+  M.send_action("clear_breakpoints")
+  refresh_bp_signs()
+  vim.notify("[Debug] All breakpoints cleared.", vim.log.levels.INFO)
 end
 
 function M.setup(opts)
   opts = opts or {}
   local sock_path = opts.sock_path or "/dev/shm/nvim_init_dbg.sock"
 
+  vim.api.nvim_create_autocmd("BufEnter", {
+    callback = function()
+      refresh_bp_signs()
+    end,
+  })
+
   vim.api.nvim_create_user_command("InitDebugAttach", function(cmd_opts)
     local target = (cmd_opts.args ~= "" and cmd_opts.args) or sock_path
     M.attach(target)
   end, { nargs = "?", complete = "file", desc = "Attach to init debugger socket" })
 
-  vim.api.nvim_create_user_command("InitDebugStep", function()
-    M.send_action("step")
-  end, { desc = "Lua Debugger: Step Into" })
+  vim.api.nvim_create_user_command("InitDebugBreakpoint", toggle_breakpoint, { desc = "Toggle breakpoint at cursor" })
+  vim.api.nvim_create_user_command("InitDebugListBreakpoints", list_breakpoints, { desc = "List all breakpoints" })
+  vim.api.nvim_create_user_command("InitDebugClearBreakpoints", clear_breakpoints, { desc = "Clear all breakpoints" })
 
-  vim.api.nvim_create_user_command("InitDebugNext", function()
-    M.send_action("next")
-  end, { desc = "Lua Debugger: Step Over" })
+  vim.api.nvim_create_user_command("InitDebugStep", function() M.send_action("step") end, {})
+  vim.api.nvim_create_user_command("InitDebugNext", function() M.send_action("next") end, {})
+  vim.api.nvim_create_user_command("InitDebugUp", function() M.send_action("up") end, {})
+  vim.api.nvim_create_user_command("InitDebugContinue", function() M.send_action("continue") end, {})
 
-  vim.api.nvim_create_user_command("InitDebugContinue", function()
-    M.send_action("continue")
-  end, { desc = "Lua Debugger: Continue" })
+  vim.api.nvim_create_user_command("InitDebugToggleFunctions", function()
+    show_functions = not show_functions
+    vim.notify(string.format("[Debug] Show functions in sidebar: %s", tostring(show_functions)), vim.log.levels.INFO)
+    if vim.tbl_count(last_locals) > 0 then update_locals_sidebar(last_locals, last_globals) end
+  end, {})
 
-  -- Opt-in keymaps only if explicitly passed in opts
-  if opts.step_key then
-    vim.keymap.set("n", opts.step_key, "<cmd>InitDebugStep<CR>", { desc = "Lua Debugger: Step" })
-  end
+  vim.api.nvim_create_user_command("InitDebugToggleGlobals", function()
+    show_globals = not show_globals
+    vim.notify(string.format("[Debug] Show globals in sidebar: %s", tostring(show_globals)), vim.log.levels.INFO)
+    if vim.tbl_count(last_locals) > 0 then update_locals_sidebar(last_locals, last_globals) end
+  end, {})
 
-  if opts.next_key then
-    vim.keymap.set("n", opts.next_key, "<cmd>InitDebugNext<CR>", { desc = "Lua Debugger: Step Over" })
-  end
-
-  if opts.continue_key then
-    vim.keymap.set("n", opts.continue_key, "<cmd>InitDebugContinue<CR>", { desc = "Lua Debugger: Continue" })
-  end
+  if opts.step_key then vim.keymap.set("n", opts.step_key, "<cmd>InitDebugStep<CR>") end
+  if opts.next_key then vim.keymap.set("n", opts.next_key, "<cmd>InitDebugNext<CR>") end
+  if opts.up_key then vim.keymap.set("n", opts.up_key, "<cmd>InitDebugUp<CR>") end
+  if opts.continue_key then vim.keymap.set("n", opts.continue_key, "<cmd>InitDebugContinue<CR>") end
+  if opts.breakpoint_key then vim.keymap.set("n", opts.breakpoint_key, "<cmd>InitDebugBreakpoint<CR>") end
 end
 
 return M

@@ -168,6 +168,8 @@ require("lua_debugger").setup({
   step_key = "<leader>bs",
   next_key = "<leader>bn",
   continue_key = "<leader>bc",
+  up_key = "<leader>bu",
+  breakpoint_key = "<leader>bb",
 })
 
 -- Quick diagnostic float with feedback if line is clean (<leader>d)
