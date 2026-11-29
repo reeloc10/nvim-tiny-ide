@@ -12,9 +12,9 @@
 - [ ] git worktree documentation, excluded from the IDE
 
 ## Backlog / Planned
-- [ ] Native pure-lua minimal debugger hook integration
 
 ## Completed
+- [x] Native pure-lua minimal debugger hook integration
 - [x] Global history mode toggle (`t`) with star (`★`) target highlighting
 - [x] Dedicated left-side files navigator buffer
 - [x] Add basic markdown viewer
