@@ -223,14 +223,14 @@ function M.setup()
     {
       mode = 'n',
       lhs = '[d',
-      rhs = function() vim.diagnostic.goto_prev() end,
+      rhs = function() vim.diagnostic.jump({ count = 1, float = true }) end,
       desc = 'Previous diagnostic',
       cmd = 'ReelocLspPrevDiagnostic',
     },
     {
       mode = 'n',
       lhs = ']d',
-      rhs = function() vim.diagnostic.goto_next() end,
+      rhs = function() vim.diagnostic.jump({ count = 1, float = true }) end,
       desc = 'Next diagnostic',
       cmd = 'ReelocLspNextDiagnostic',
     },
