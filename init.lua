@@ -159,8 +159,8 @@ require('fastgrep').setup()
 require('markdown').setup({ auto_enable = false })
 require('lua_dev').setup()
 
--- If developing out of .../tiny_python_nvim_debugger directly:
--- vim.opt.runtimepath:prepend(".../tiny_python_nvim_debugger")
+-- If developing out of .../nvim-tiny-ide directly:
+-- vim.opt.runtimepath:prepend(".../nvim-tiny-ide")
 
 require("lua_debugger").setup({
   sock_path = "/dev/shm/nvim_init_dbg.sock",
