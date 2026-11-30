@@ -28,19 +28,12 @@ local function split_row(line)
   return cells
 end
 
--- Swap markdown checkboxes to unicode glyphs correctly
-local function swap_glyphs(text)
-  local res = text:gsub("%[%s%]", "☐")
-  res = res:gsub("%[[xX]%]", "☑")
-  return res
-end
-
 local function render_extmarks(bufnr)
   vim.api.nvim_buf_clear_namespace(bufnr, ns_id, 0, -1)
 
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
 
-  -- First pass: Pre-process cells with glyph swaps, then calculate exact max column widths
+  -- First pass: Calculate exact max column widths for tables
   local col_widths = {}
   local table_rows = {}
 
@@ -55,25 +48,19 @@ local function render_extmarks(bufnr)
         end
       end
 
-      -- Apply glyph swaps to cells before computing layout widths
-      local swapped_cells = {}
-      for _, cell in ipairs(cells) do
-        table.insert(swapped_cells, swap_glyphs(cell))
-      end
-
-      table_rows[idx] = { cells = swapped_cells, is_separator = is_separator }
+      table_rows[idx] = { cells = cells, is_separator = is_separator }
 
       if not is_separator then
-        for i, cell in ipairs(swapped_cells) do
+        for i, cell in ipairs(cells) do
           col_widths[i] = math.max(col_widths[i] or 0, vim.fn.strdisplaywidth(cell))
         end
       end
     end
   end
 
-  -- Second pass: Render clean headers, standalone checkboxes, and fully aligned tables
+  -- Second pass: Render clean headers and fully aligned tables
   for idx, line in ipairs(lines) do
-    -- 1. Format headings: Dynamically calculate prefix length (# + spaces) and pad precisely
+    -- 1. Format headings: Dynamically pad title
     local hashes, heading_text = line:match("^(#+)%s+(.*)$")
     if hashes and heading_text then
       local padded_title = heading_text .. string.rep(" ", math.max(0, #hashes + 1))
@@ -87,25 +74,7 @@ local function render_extmarks(bufnr)
       })
     end
 
-    -- 2. Overlay standalone or list checkboxes outside of tables
-    if not table_rows[idx] then
-      for col, match in line:gmatch("()(%[%s%])") do
-        vim.api.nvim_buf_set_extmark(bufnr, ns_id, idx - 1, col - 1, {
-          end_col = col + #match,
-          virt_text = { { "☐", "Conceal" } },
-          virt_text_pos = "overlay",
-        })
-      end
-      for col, match in line:gmatch("()(%[[xX]%])") do
-        vim.api.nvim_buf_set_extmark(bufnr, ns_id, idx - 1, col - 1, {
-          end_col = col + #match,
-          virt_text = { { "☑", "Conceal" } },
-          virt_text_pos = "overlay",
-        })
-      end
-    end
-
-    -- 3. Render synchronized constant-width table formatting using pre-swapped widths
+    -- 2. Render synchronized constant-width table formatting
     if table_rows[idx] then
       local row = table_rows[idx]
       if row.is_separator then
@@ -143,10 +112,7 @@ local function render_extmarks(bufnr)
 end
 
 local function enable(bufnr)
-  vim.wo.conceallevel = 2
-  vim.wo.concealcursor = "nc"
-
-  -- Start native Neovim Tree-sitter highlighting
+  -- Start native Neovim Tree-sitter highlighting without custom concealing
   pcall(vim.treesitter.start, bufnr, "markdown")
 
   render_extmarks(bufnr)
@@ -168,7 +134,6 @@ end
 local function disable(bufnr)
   vim.api.nvim_clear_autocmds({ group = "ReelocMarkdownRefresh_" .. bufnr })
   vim.api.nvim_buf_clear_namespace(bufnr, ns_id, 0, -1)
-  vim.wo.conceallevel = 0
   vim.b[bufnr].reeloc_md_enabled = false
 end
 
@@ -195,7 +160,7 @@ function M.setup(opts)
 
   vim.api.nvim_create_user_command("ReelocMarkdown", function()
     M.toggle()
-  end, { desc = "Toggle clean markdown headers, checkboxes, and table formatting" })
+  end, { desc = "Toggle clean markdown headers and table formatting" })
 
   vim.api.nvim_create_augroup("ReelocMarkdown", { clear = true })
   vim.api.nvim_create_autocmd("FileType", {
