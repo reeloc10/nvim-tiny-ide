@@ -133,6 +133,10 @@ When `:GitStashBrowser` is open on a file:
 - **`s`:** Store current file changes into a new stash with a user-editable message prompt and reset working copy to HEAD.
 - **`q`:** Close stash browser session and restore original window layout.
 
+### Working with Git Worktrees
+
+For parallel checkouts, long-lived feature branches, and the decision between branches and worktrees, see [WORKTREE.md](WORKTREE.md).
+
 ### LSP & Diagnostic Keybindings & Commands
 | Action | Leader Shortcut / Motion | Ex Command |
 | :--- | :--- | :--- |
