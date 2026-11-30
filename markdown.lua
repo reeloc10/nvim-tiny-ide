@@ -13,7 +13,8 @@ local function load_treesitter_parsers()
   local ok_inline, err_inline = pcall(vim.treesitter.language.add, "markdown_inline", { path = SYSTEM_MARKDOWN_INLINE_PARSER })
 
   if not ok_block or not ok_inline then
-    vim.notify("ReelocMarkdown: Failed to load one or more Tree-sitter markdown parsers.", vim.log.levels.DEBUG)
+    local details = tostring(err_block or "") .. " " .. tostring(err_inline or "")
+    vim.notify("ReelocMarkdown: Failed to load Tree-sitter parsers: " .. vim.trim(details), vim.log.levels.DEBUG)
   end
 end
 
@@ -34,13 +35,7 @@ local function swap_glyphs(text)
   return res
 end
 
-local function enable(bufnr)
-  vim.wo.conceallevel = 2
-  vim.wo.concealcursor = "nc"
-
-  -- Start native Neovim Tree-sitter highlighting
-  pcall(vim.treesitter.start, bufnr, "markdown")
-
+local function render_extmarks(bufnr)
   vim.api.nvim_buf_clear_namespace(bufnr, ns_id, 0, -1)
 
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
@@ -81,7 +76,6 @@ local function enable(bufnr)
     -- 1. Format headings: Dynamically calculate prefix length (# + spaces) and pad precisely
     local hashes, heading_text = line:match("^(#+)%s+(.*)$")
     if hashes and heading_text then
-      local prefix_len = #hashes + 1
       local padded_title = heading_text .. string.rep(" ", math.max(0, #hashes + 1))
 
       vim.api.nvim_buf_set_extmark(bufnr, ns_id, idx - 1, 0, {
@@ -146,11 +140,33 @@ local function enable(bufnr)
       end
     end
   end
+end
+
+local function enable(bufnr)
+  vim.wo.conceallevel = 2
+  vim.wo.concealcursor = "nc"
+
+  -- Start native Neovim Tree-sitter highlighting
+  pcall(vim.treesitter.start, bufnr, "markdown")
+
+  render_extmarks(bufnr)
+
+  local refresh_group = vim.api.nvim_create_augroup("ReelocMarkdownRefresh_" .. bufnr, { clear = true })
+  vim.api.nvim_create_autocmd({ "TextChanged", "InsertLeave" }, {
+    group = refresh_group,
+    buffer = bufnr,
+    callback = function()
+      if vim.b[bufnr].reeloc_md_enabled then
+        render_extmarks(bufnr)
+      end
+    end,
+  })
 
   vim.b[bufnr].reeloc_md_enabled = true
 end
 
 local function disable(bufnr)
+  vim.api.nvim_clear_autocmds({ group = "ReelocMarkdownRefresh_" .. bufnr })
   vim.api.nvim_buf_clear_namespace(bufnr, ns_id, 0, -1)
   vim.wo.conceallevel = 0
   vim.b[bufnr].reeloc_md_enabled = false
