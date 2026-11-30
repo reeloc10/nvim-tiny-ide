@@ -18,7 +18,7 @@ function M.setup(opts)
   -- Merge user configuration overrides with defaults
   M.config = vim.tbl_deep_extend("force", M.config, opts or {})
 
-  local toggle_browser, get_session = common.create_diff_browser_session({
+  local toggle_browser = common.create_diff_browser_session({
     filetype = "git-history",
     init = function(ctx)
       -- Start in local mode by default
@@ -95,8 +95,13 @@ function M.setup(opts)
             for _, commit in ipairs(commits) do
               local c = commit
               vim.system({ "git", "diff-tree", "--no-commit-id", "--name-only", "-r", c.hash }, { text = true }, function(diff_res)
-                if diff_res.code == 0 and diff_res.stdout then
-                  c.touches_target = diff_res.stdout:find(target_file, 1, true) ~= nil
+                if diff_res.code == 0 then
+                  for _, file in ipairs(common.lines_from_output(diff_res.stdout)) do
+                    if file == target_file then
+                      c.touches_target = true
+                      break
+                    end
+                  end
                 end
                 pending = pending - 1
                 if pending == 0 then
@@ -143,44 +148,38 @@ function M.setup(opts)
 
         vim.api.nvim_set_current_win(ctx.log_win)
 
-        local cursor = vim.api.nvim_win_get_cursor(ctx.log_win)
-        local commit_idx = line_to_commit_idx[cursor[1]]
-        if not commit_idx then return end
+        local commit = common.get_selected_item(ctx.log_win, line_to_commit_idx, commits)
+        if not commit then return end
 
-        local commit = commits[commit_idx]
         local commit_hash = commit.hash
 
         local name_res = vim.system({ "git", "diff-tree", "--no-commit-id", "--name-only", "-r", commit_hash }, { text = true }):wait()
-        if name_res.code == 0 and name_res.stdout then
-          local changed_files = {}
-          for file in name_res.stdout:gmatch("[^\r\n]+") do
-            if file ~= "" then
-              table.insert(changed_files, file)
-            end
-          end
+        local changed_files = {}
+        if name_res.code == 0 then
+          changed_files = common.lines_from_output(name_res.stdout)
+        end
 
-          if #changed_files > 0 then
-            -- Pass commit_hash explicitly into the navigator update call
-            ctx.update_navigator(changed_files, commit_hash, function(c_hash, selected_file)
-              load_and_set_diff(c_hash, selected_file)
-            end)
+        if #changed_files > 0 then
+          -- Pass commit_hash explicitly into the navigator update call
+          ctx.update_navigator(changed_files, commit_hash, function(c_hash, selected_file)
+            load_and_set_diff(c_hash, selected_file)
+          end)
 
-            -- 2. Determine initial file to diff
-            local initial_file = changed_files[1]
-            if not is_global then
-              for _, f in ipairs(changed_files) do
-                if f == target_file then
-                  initial_file = target_file
-                  break
-                end
+          -- 2. Determine initial file to diff
+          local initial_file = changed_files[1]
+          if not is_global then
+            for _, f in ipairs(changed_files) do
+              if f == target_file then
+                initial_file = target_file
+                break
               end
             end
-
-            -- 3. Load the initial diff panes
-            load_and_set_diff(commit_hash, initial_file)
-          else
-            vim.notify("No files changed in commit " .. commit_hash:sub(1, 7), vim.log.levels.WARN)
           end
+
+          -- 3. Load the initial diff panes
+          load_and_set_diff(commit_hash, initial_file)
+        else
+          vim.notify("No files changed in commit " .. commit_hash:sub(1, 7), vim.log.levels.WARN)
         end
       end
 
@@ -189,10 +188,8 @@ function M.setup(opts)
         if not vim.api.nvim_win_is_valid(ctx.log_win) then return end
 
         local cursor = vim.api.nvim_win_get_cursor(ctx.log_win)
-        local commit_idx = line_to_commit_idx[cursor[1]]
-        if not commit_idx then return end
-
-        local commit = commits[commit_idx]
+        local commit = common.get_selected_item(ctx.log_win, line_to_commit_idx, commits)
+        if not commit then return end
 
         if not commit.expanded then
           if not commit.body then
@@ -230,9 +227,6 @@ function M.setup(opts)
       end, { buffer = ctx.log_buf, silent = true, desc = "Close history window" })
 
       fetch_commits(ctx.log_buf)
-    end,
-    on_close = function()
-      -- Session closed
     end,
   })
 

@@ -12,32 +12,45 @@ M.config = {
 
 local common = require("common")
 
+-- Parse `git stash list --format=%gd %s` output into structured entries.
+function M.parse_stash_list(output)
+  local stashes = {}
+  for line in (output or ""):gmatch("[^\r\n]+") do
+    local stash_ref, message = line:match("^(stash@%{%d+%})%s+(.*)$")
+    if stash_ref then
+      table.insert(stashes, {
+        ref = stash_ref,
+        message = message,
+      })
+    end
+  end
+  return stashes
+end
+
+-- Load and parse the stash list using one shared path for initial load and refresh.
+local function load_stash_list()
+  local res = vim.system({
+    "git", "stash", "list", "--format=%gd %s",
+  }, { text = true }):wait()
+
+  if res.code ~= 0 or not res.stdout then
+    return nil
+  end
+
+  return M.parse_stash_list(res.stdout)
+end
+
 function M.setup(opts)
   M.config = vim.tbl_deep_extend("force", M.config, opts or {})
 
   local toggle_browser = common.create_diff_browser_session({
     filetype = "git-stash",
     init = function(ctx)
-      -- Fetch stash entries list (%gd = reflog selector stash@{N}, %s = subject/message)
-      local res = vim.system({
-        "git", "stash", "list", "--format=%gd %s"
-      }, { text = true }):wait()
-
-      if res.code ~= 0 or not res.stdout then
+      local stashes = load_stash_list()
+      if not stashes then
         vim.notify("No stashes found in repository", vim.log.levels.WARN)
         ctx.close()
         return
-      end
-
-      local stashes = {}
-      for line in res.stdout:gmatch("[^\r\n]+") do
-        local stash_ref, message = line:match("^(stash@%{%d+%})%s+(.*)$")
-        if stash_ref then
-          table.insert(stashes, {
-            ref = stash_ref,
-            message = message,
-          })
-        end
       end
 
       local line_to_stash_idx = {}
@@ -70,20 +83,8 @@ function M.setup(opts)
 
       -- Helper to refresh stash list from git
       local function refresh_stash_list()
-        local list_res = vim.system({ "git", "stash", "list", "--format=%gd %s" }, { text = true }):wait()
-        if list_res.code == 0 and list_res.stdout then
-          stashes = {}
-          for line in list_res.stdout:gmatch("[^\r\n]+") do
-            local stash_ref, message = line:match("^(stash@%{%d+%})%s+(.*)$")
-            if stash_ref then
-              table.insert(stashes, { ref = stash_ref, message = message })
-            end
-          end
-          render_stash_list()
-        else
-          stashes = {}
-          render_stash_list()
-        end
+        stashes = load_stash_list() or {}
+        render_stash_list()
       end
 
       -- Helper to load and set diff in the session windows for a given file
@@ -97,11 +98,16 @@ function M.setup(opts)
         local left_name = string.format("GitStash://%s^1/%s", stash_ref, file_path)
         local right_name = string.format("GitStash://%s/%s", stash_ref, file_path)
 
-        -- Wipe any existing buffers with these names to prevent E95 collision on repeated <CR>
+        -- Remove stale buffers with matching names, while preserving the active
+        -- left/right diff buffers so repeated inspections can reuse them safely.
+        local session = ctx.get_session()
         for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-          if vim.api.nvim_buf_is_valid(bufnr) then
+          if vim.api.nvim_buf_is_valid(bufnr)
+            and bufnr ~= (session and session.left_buf)
+            and bufnr ~= (session and session.right_buf)
+          then
             local name = vim.api.nvim_buf_get_name(bufnr)
-            if name:match(vim.pesc(left_name)) or name:match(vim.pesc(right_name)) then
+            if name == left_name or name == right_name then
               pcall(vim.api.nvim_buf_delete, bufnr, { force = true })
             end
           end
@@ -159,34 +165,23 @@ function M.setup(opts)
         if not vim.api.nvim_win_is_valid(ctx.log_win) then return end
 
         vim.api.nvim_set_current_win(ctx.log_win)
-        local cursor = vim.api.nvim_win_get_cursor(ctx.log_win)
-        local stash_idx = line_to_stash_idx[cursor[1]]
-        if not stash_idx then return end
+        local stash = common.get_selected_item(ctx.log_win, line_to_stash_idx, stashes)
+        if not stash then return end
 
-        local stash = stashes[stash_idx]
         local stash_ref = stash.ref
 
         -- Query changed files for this stash commit via diff-tree
         local name_res = vim.system({ "git", "diff-tree", "--no-commit-id", "--name-only", "-r", stash_ref }, { text = true }):wait()
-
         local changed_files = {}
-        if name_res.code == 0 and name_res.stdout then
-          for file in name_res.stdout:gmatch("[^\r\n]+") do
-            if file ~= "" then
-              table.insert(changed_files, file)
-            end
-          end
+        if name_res.code == 0 then
+          changed_files = common.lines_from_output(name_res.stdout)
         end
 
         -- Fallback: If diff-tree returned nothing, try listing files via git stash show
         if #changed_files == 0 then
           local show_res = vim.system({ "git", "stash", "show", "--name-only", stash_ref }, { text = true }):wait()
-          if show_res.code == 0 and show_res.stdout then
-            for file in show_res.stdout:gmatch("[^\r\n]+") do
-              if file ~= "" then
-                table.insert(changed_files, file)
-              end
-            end
+          if show_res.code == 0 then
+            changed_files = common.lines_from_output(show_res.stdout)
           end
         end
 
@@ -214,10 +209,8 @@ function M.setup(opts)
 
       -- Action helpers
       local function apply_stash()
-        local cursor = vim.api.nvim_win_get_cursor(ctx.log_win)
-        local stash_idx = line_to_stash_idx[cursor[1]]
-        if not stash_idx then return end
-        local stash = stashes[stash_idx]
+        local stash = common.get_selected_item(ctx.log_win, line_to_stash_idx, stashes)
+        if not stash then return end
 
         local res = vim.system({ "git", "stash", "apply", stash.ref }, { text = true }):wait()
         if res.code == 0 then
@@ -229,10 +222,8 @@ function M.setup(opts)
       end
 
       local function pop_stash()
-        local cursor = vim.api.nvim_win_get_cursor(ctx.log_win)
-        local stash_idx = line_to_stash_idx[cursor[1]]
-        if not stash_idx then return end
-        local stash = stashes[stash_idx]
+        local stash = common.get_selected_item(ctx.log_win, line_to_stash_idx, stashes)
+        if not stash then return end
 
         local confirm = vim.fn.confirm("Pop " .. stash.ref .. " (" .. stash.message .. ")?", "&Yes\n&No", 2)
         if confirm ~= 1 then return end
@@ -248,10 +239,8 @@ function M.setup(opts)
       end
 
       local function drop_stash()
-        local cursor = vim.api.nvim_win_get_cursor(ctx.log_win)
-        local stash_idx = line_to_stash_idx[cursor[1]]
-        if not stash_idx then return end
-        local stash = stashes[stash_idx]
+        local stash = common.get_selected_item(ctx.log_win, line_to_stash_idx, stashes)
+        if not stash then return end
 
         local confirm = vim.fn.confirm("Permanently drop " .. stash.ref .. " (" .. stash.message .. ")?", "&Yes\n&No", 2)
         if confirm ~= 1 then return end

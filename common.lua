@@ -15,6 +15,30 @@ function M.get_repo_rel_path(filepath)
   return path ~= "" and path or nil
 end
 
+-- Split command output into non-empty lines.
+function M.lines_from_output(stdout)
+  local lines = {}
+  for line in (stdout or ""):gmatch("[^\r\n]+") do
+    table.insert(lines, line)
+  end
+  return lines
+end
+
+-- Look up the item associated with the current line in a window.
+function M.get_selected_item(win, line_to_item_idx, items)
+  if not win or not vim.api.nvim_win_is_valid(win) then
+    return nil
+  end
+
+  local row = vim.api.nvim_win_get_cursor(win)[1]
+  local item_idx = line_to_item_idx[row]
+  if not item_idx then
+    return nil
+  end
+
+  return items[item_idx]
+end
+
 -- Reusable diff browser engine session manager supporting 3-window layouts
 function M.create_diff_browser_session(opts)
   local active_session = nil
@@ -271,7 +295,6 @@ function M.update_diff_panes(active_session, log_win, left_content, right_conten
   end
 
   local left_win = vim.api.nvim_get_current_win()
-  vim.api.nvim_win_is_valid(left_win)
   vim.api.nvim_win_set_buf(left_win, left_buf)
   vim.cmd("diffthis")
 
