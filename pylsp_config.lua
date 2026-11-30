@@ -223,7 +223,7 @@ function M.setup()
     {
       mode = 'n',
       lhs = '[d',
-      rhs = function() vim.diagnostic.jump({ count = 1, float = true }) end,
+      rhs = function() vim.diagnostic.jump({ count = -1, float = true }) end,
       desc = 'Previous diagnostic',
       cmd = 'ReelocLspPrevDiagnostic',
     },
