@@ -6,7 +6,7 @@
 - [ ] Shift may cause GitCommitVerbose editor quirk
 
 ## Active / In Progress
-- [ ] Tree-sitter markdown support for custom git buffers
+- [ ] Tree-sitter markdown support for md files
 - [ ] Refactor common diff browser session helpers to reduce redundancy
 - [ ] Timer python demo in tests
 - [ ] git worktree documentation, excluded from the IDE
