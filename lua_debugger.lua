@@ -124,10 +124,12 @@ local function on_break(msg)
     vim.api.nvim_set_current_win(code_win)
   end
 
-  vim.cmd("edit " .. vim.fn.fnameescape(file))
+  local bufnr = vim.fn.bufadd(file)
+  vim.fn.bufload(bufnr)
+  vim.api.nvim_set_current_buf(bufnr)
 
   -- Safe cursor positioning: clamp line number to buffer line count
-  local bufnr = vim.api.nvim_win_get_buf(code_win)
+  bufnr = vim.api.nvim_win_get_buf(code_win)
   local line_count = vim.api.nvim_buf_line_count(bufnr)
   if lnum > line_count then lnum = line_count end
   if lnum < 1 then lnum = 1 end
