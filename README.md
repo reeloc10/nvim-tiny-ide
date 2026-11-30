@@ -1,6 +1,6 @@
 # Tiny Debugger, Source Control & LSP Integration
 
-A minimal dependency, ~5,000-line modular Neovim setup combining a custom Python debugger using RAM-backed Unix domain sockets (`/dev/shm`) and `sys.settrace`, a streamlined `pylsp` and `ruff` linting configuration, embedded source control tools (`git_plugin.lua`, `git_log.lua`, `git_blame.lua`, `git_stash.lua`), high-performance grep searching (`fastgrep.lua`), and syntax parsing via Tree-sitter.
+A minimal dependency, modular Neovim setup combining a custom Python debugger using RAM-backed Unix domain sockets (`/dev/shm`) and `sys.settrace`, a pure-Lua Neovim config/plugin debugger (`lua_debugger.lua` / `init_debug.lua`) using `vim.uv` pipes and `debug.sethook`, a streamlined `pylsp` and `ruff` linting configuration, embedded source control tools (`git_plugin.lua`, `git_log.lua`, `git_blame.lua`, `git_stash.lua`), high-performance grep searching (`fastgrep.lua`), and syntax parsing via Tree-sitter.
 
 ## Preferred Documentation & Feedback Channel
 Live demos, Q&A, and feedback: [twitch.tv/reeloc10](https://www.twitch.tv/reeloc10)
@@ -20,7 +20,8 @@ Suggested though not mandatory; some functionality or terminal enhancements may 
 - `zsh-syntax-highlighting-0.8.0-8.fc45.noarch` *(optional)*
 
 ## Core Modules & Architecture
-- **Debugger (`tiny_debugger.lua` / `.py`):** RAM-socket tracing bypassing DAP.
+- **Python Debugger (`tiny_debugger.lua` / `.py`):** RAM-socket tracing bypassing DAP.
+- **Lua Config Debugger (`lua_debugger.lua` / `init_debug.lua`):** Zero-dependency pure-Lua Neovim debugger over `/dev/shm` Unix domain sockets (`vim.uv` + `debug.sethook`), supporting breakpoints (`●` gutter extmarks), call-depth stepping, and expandable table inspection.
 - **Source Control (`git_plugin.lua`, `git_log.lua`, `git_blame.lua`, `git_stash.lua`):** Native Git integration, blame, commit history inspector, and interactive 3-window stash browser.
 - **Search (`fastgrep.lua`):** Fast Ripgrep-backed text navigation.
 - **Syntax (`treesitter.lua`):** Native incremental parsing.
@@ -33,7 +34,7 @@ Suggested though not mandatory; some functionality or terminal enhancements may 
 ```bash
 nvim -u <cloned folder>/init.lua filename.py
 ```
-### Debugger
+### Python Debugger
 Run in two separate terminals (in any order):
 
 ```bash
@@ -44,11 +45,25 @@ nvim -u <cloned folder>/init.lua target.py
 python3 <cloned folder>/tiny_debugger.py <nvim pid> target.py
 ```
 
+### Lua Config Debugger
+Run in two separate terminals:
+
+**Debugee:**
+```bash
+env NVIM_APPNAME=nvim-dev nvim -u <cloned folder>/init_debug.lua [filename]
+```
+
+**Debugger:**
+```bash
+nvim -u <cloned folder>/init.lua [code file]
+```
+Then run `:InitDebugAttach` inside the debugger instance.
+
 ## Keybindings & Commands
 
 Default `<leader>` key is `Space`. Every shortcut maps directly to its corresponding Neovim Ex command.
 
-### Debugger
+### Python Debugger (`tiny_debugger.lua`)
 | Action | Leader Shortcut | Ex Command |
 | :--- | :--- | :--- |
 | **Toggle breakpoint** *(max 5)* | `<leader>mb` | `:TinyBreakpoint` |
@@ -64,6 +79,21 @@ Default `<leader>` key is `Space`. Every shortcut maps directly to its correspon
 | **Reset breakpoints** | `<leader>mr` | `:TinyResetBreakpoints` |
 | **Terminate session** | `<leader>mq` | `:TinyQuit` |
 | **Toggle Verbose Mode** | `<leader>mV` | `:TinyVerbose` |
+
+### Lua Config Debugger (`lua_debugger.lua`)
+| Action | Leader Shortcut | Ex Command | Description |
+| :--- | :--- | :--- | :--- |
+| **Attach to debugee socket** | — | `:InitDebugAttach [sock]` | Connect to `/dev/shm/nvim_init_dbg.sock` and sync breakpoints |
+| **Toggle breakpoint** | `<leader>bb` | `:InitDebugBreakpoint` | Toggle `●` extmark breakpoint at cursor |
+| **Step into** | `<leader>bs` | `:InitDebugStep` | Execute next Lua line (steps into functions) |
+| **Step over** | `<leader>bn` | `:InitDebugNext` | Step over function calls at current stack depth |
+| **Step out (Up)** | `<leader>bu` | `:InitDebugUp` | Continue until returning to parent stack frame |
+| **Continue** | `<leader>bc` | `:InitDebugContinue` | Resume execution until next breakpoint |
+| **List breakpoints** | — | `:InitDebugListBreakpoints` | Display active breakpoints |
+| **Clear breakpoints** | — | `:InitDebugClearBreakpoints` | Remove all active breakpoints |
+| **Toggle functions in sidebar** | — | `:InitDebugToggleFunctions` | Show/hide `<function>` entries in locals sidebar |
+| **Toggle globals in sidebar** | — | `:InitDebugToggleGlobals` | Show/hide custom `_G` globals in sidebar |
+| **Inspect table / variable** | `<CR>` *(in sidebar)* | — | Expand full `vim.inspect` output for variable under cursor |
 
 ### Git Integration & 3-Window Browsers
 | Action | Leader Shortcut | Ex Command | Description |
@@ -83,19 +113,19 @@ Default `<leader>` key is `Space`. Every shortcut maps directly to its correspon
 
 #### Commit History Browser Keybindings (`git_log.lua`)
 When `:GitHistory` is open on a file:
-* **`<CR>`:** Inspect commit diff (parent vs selected revision) in upper side-by-side vimdiff panes.
-* **`<Tab>`:** Expand/collapse full multi-line commit message body inline.
-* **`q`:** Close history browser session and restore original window layout.
+- **`<CR>`:** Inspect commit diff (parent vs selected revision) in upper side-by-side vimdiff panes.
+- **`<Tab>`:** Expand/collapse full multi-line commit message body inline.
+- **`q`:** Close history browser session and restore original window layout.
 
 #### Git Stash Browser Keybindings (`git_stash.lua`)
 When `:GitStashBrowser` is open on a file:
-* **`<CR>`:** Inspect stashed diff (parent vs stashed state) in upper side-by-side vimdiff panes.
-* **`<Esc>`:** Dismiss upper diff preview panes and restore the working file buffer above the stash list.
-* **`a`:** Apply selected stash and reload buffer from disk (`e!`).
-* **`p`:** Pop selected stash (applies, drops from reflog, reloads buffer, and refreshes list).
-* **`d`:** Permanently drop selected stash with confirmation prompt.
-* **`s`:** Store current file changes into a new stash with a user-editable message prompt and reset working copy to HEAD.
-* **`q`:** Close stash browser session and restore original window layout.
+- **`<CR>`:** Inspect stashed diff (parent vs stashed state) in upper side-by-side vimdiff panes.
+- **`<Esc>`:** Dismiss upper diff preview panes and restore the working file buffer above the stash list.
+- **`a`:** Apply selected stash and reload buffer from disk (`e!`).
+- **`p`:** Pop selected stash (applies, drops from reflog, reloads buffer, and refreshes list).
+- **`d`:** Permanently drop selected stash with confirmation prompt.
+- **`s`:** Store current file changes into a new stash with a user-editable message prompt and reset working copy to HEAD.
+- **`q`:** Close stash browser session and restore original window layout.
 
 ### LSP & Diagnostic Keybindings & Commands
 | Action | Leader Shortcut / Motion | Ex Command |
