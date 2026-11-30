@@ -49,6 +49,7 @@ python3 <cloned folder>/tiny_debugger.py <nvim pid> target.py
 Run in two separate terminals:
 
 **Debugee:**
+**Warning:** Omitting `NVIM_APPNAME=nvim-dev` may interfere with your production Neovim configuration, state, and plugin data directories.
 ```bash
 env NVIM_APPNAME=nvim-dev nvim -u <cloned folder>/init_debug.lua [filename]
 ```
