@@ -605,8 +605,13 @@ function M.setup(opts)
       print("New untracked file staged for commit.")
     end
 
-    -- 3. Open terminal split below for git commit -v
-    vim.cmd('botright 15split | terminal git commit -v')
+     -- 3. Open terminal split below for git commit -v
+    vim.cmd('botright 15split')
+    vim.cmd('terminal git commit -v')
+
+    -- Send typing and pasted text to the git process instead of to
+    -- Neovim's Insert-mode buffer-editing machinery.
+    vim.bo.modifiable = false
     vim.cmd('startinsert')
   end, {})
 

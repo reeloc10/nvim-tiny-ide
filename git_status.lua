@@ -33,6 +33,7 @@ local function get_current_mode()
     ['r?']     = 'CONFIRM',
     ['!']      = 'SHELL',
     ['t']      = 'TERMINAL',
+    ['nt']      = 'TERMINAL-NORMAL',
   }
   local current_mode = vim.api.nvim_get_mode().mode
   return modes[current_mode] or 'UNKNOWN'
