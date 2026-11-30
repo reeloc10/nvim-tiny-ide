@@ -4,13 +4,16 @@
 local M = {}
 local ns_id = vim.api.nvim_create_namespace("reeloc_markdown")
 
--- System-wide path constant for the Tree-sitter markdown parser shared object
-local SYSTEM_MARKDOWN_PARSER = "/usr/lib64/nvim/parser/markdown.so"
+-- Fedora 45 system shared object paths for Tree-sitter parsers
+local SYSTEM_MARKDOWN_PARSER = "/usr/lib64/libtree-sitter-markdown.so.15"
+local SYSTEM_MARKDOWN_INLINE_PARSER = "/usr/lib64/libtree-sitter-markdown-inline.so.15"
 
-local function load_treesitter_parser()
-  local success, err = pcall(vim.treesitter.language.add, "markdown", { path = SYSTEM_MARKDOWN_PARSER })
-  if not success then
-    vim.notify("ReelocMarkdown: Tree-sitter parser not found at " .. SYSTEM_MARKDOWN_PARSER .. ". Using standard buffer overlay.", vim.log.levels.DEBUG)
+local function load_treesitter_parsers()
+  local ok_block, err_block = pcall(vim.treesitter.language.add, "markdown", { path = SYSTEM_MARKDOWN_PARSER })
+  local ok_inline, err_inline = pcall(vim.treesitter.language.add, "markdown_inline", { path = SYSTEM_MARKDOWN_INLINE_PARSER })
+
+  if not ok_block or not ok_inline then
+    vim.notify("ReelocMarkdown: Failed to load one or more Tree-sitter markdown parsers.", vim.log.levels.DEBUG)
   end
 end
 
@@ -34,6 +37,9 @@ end
 local function enable(bufnr)
   vim.wo.conceallevel = 2
   vim.wo.concealcursor = "nc"
+
+  -- Start native Neovim Tree-sitter highlighting
+  pcall(vim.treesitter.start, bufnr, "markdown")
 
   vim.api.nvim_buf_clear_namespace(bufnr, ns_id, 0, -1)
 
@@ -75,9 +81,7 @@ local function enable(bufnr)
     -- 1. Format headings: Dynamically calculate prefix length (# + spaces) and pad precisely
     local hashes, heading_text = line:match("^(#+)%s+(.*)$")
     if hashes and heading_text then
-      local prefix_len = #hashes + 1 -- hashes plus the separating space
-      local padding_len = prefix_len - (#line - (#heading_text + prefix_len))
-      -- Ensure exact line-length matching by appending the required padding spaces
+      local prefix_len = #hashes + 1
       local padded_title = heading_text .. string.rep(" ", math.max(0, #hashes + 1))
 
       vim.api.nvim_buf_set_extmark(bufnr, ns_id, idx - 1, 0, {
@@ -169,25 +173,24 @@ function M.toggle()
 end
 
 function M.setup(opts)
-  opts = vim.tbl_deep_extend("force", { auto_enable = false }, opts or {})
+  opts = vim.tbl_deep_extend("force", { auto_enable = true }, opts or {})
 
-  load_treesitter_parser()
+  load_treesitter_parsers()
 
   vim.api.nvim_create_user_command("ReelocMarkdown", function()
     M.toggle()
   end, { desc = "Toggle clean markdown headers, checkboxes, and table formatting" })
 
-  if opts.auto_enable then
-    vim.api.nvim_create_autocmd("FileType", {
-      group = vim.api.nvim_create_augroup("ReelocMarkdown", { clear = true }),
-      pattern = "markdown",
-      callback = function(args)
-        if not vim.b[args.buf].reeloc_md_enabled then
-          enable(args.buf)
-        end
-      end,
-    })
-  end
+  vim.api.nvim_create_augroup("ReelocMarkdown", { clear = true })
+  vim.api.nvim_create_autocmd("FileType", {
+    group = "ReelocMarkdown",
+    pattern = "markdown",
+    callback = function(args)
+      if opts.auto_enable and not vim.b[args.buf].reeloc_md_enabled then
+        enable(args.buf)
+      end
+    end,
+  })
 end
 
 return M
