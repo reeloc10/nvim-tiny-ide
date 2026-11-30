@@ -6,7 +6,6 @@
 - [ ] Shift may cause GitCommitVerbose editor quirk
 
 ## Active / In Progress
-- [ ] Tree-sitter markdown support for md files
 - [ ] Refactor common diff browser session helpers to reduce redundancy
 - [ ] Timer python demo in tests
 - [ ] git worktree documentation, excluded from the IDE
@@ -14,6 +13,7 @@
 ## Backlog / Planned
 
 ## Completed
+- [x] Tree-sitter markdown support for md files
 - [x] Native pure-lua minimal debugger hook integration
 - [x] Global history mode toggle (`t`) with star (`★`) target highlighting
 - [x] Dedicated left-side files navigator buffer
