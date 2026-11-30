@@ -3,6 +3,7 @@
 
 local M = {}
 local ns_id = vim.api.nvim_create_namespace("reeloc_markdown")
+local diag_ns = vim.api.nvim_create_namespace("reeloc_markdown_diag")
 
 -- Fedora 45 system shared object paths for Tree-sitter parsers
 local SYSTEM_MARKDOWN_PARSER = "/usr/lib64/libtree-sitter-markdown.so.15"
@@ -28,23 +29,80 @@ local function split_row(line)
   return cells
 end
 
+local function is_md_file(bufnr)
+  local name = vim.api.nvim_buf_get_name(bufnr)
+  return name:lower():match("%.md$") ~= nil
+end
+
 local function render_extmarks(bufnr)
   vim.api.nvim_buf_clear_namespace(bufnr, ns_id, 0, -1)
 
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  local diagnostics = {}
 
-  -- First pass: Calculate exact max column widths for tables
+  -- First pass: Calculate exact max column widths for tables and collect syntax diagnostics
   local col_widths = {}
   local table_rows = {}
+  local expected_cols = nil
+  local table_start_idx = nil
+
+  local open_fence_line = nil
+  local open_fence_char = nil
 
   for idx, line in ipairs(lines) do
-    if line:match("^%s*|.*|%s*$") then
+    -- Track fenced code blocks (``` or ~~~)
+    local fence = line:match("^%s*(```+)") or line:match("^%s*(~~~+)")
+    if fence then
+      local char = fence:sub(1, 1)
+      if not open_fence_line then
+        open_fence_line = idx
+        open_fence_char = char
+      elseif char == open_fence_char then
+        open_fence_line = nil
+        open_fence_char = nil
+      end
+    end
+
+    if not open_fence_line and line:match("^%s*|.*|%s*$") then
       local cells = split_row(line)
       local is_separator = true
       for _, cell in ipairs(cells) do
         if not cell:match("^:?[-:]+$") then
           is_separator = false
           break
+        end
+      end
+
+      if not table_start_idx then
+        table_start_idx = idx
+        expected_cols = #cells
+        if is_separator then
+          table.insert(diagnostics, {
+            lnum = idx - 1,
+            col = 0,
+            severity = vim.diagnostic.severity.WARN,
+            source = "reeloc-md",
+            message = "Table starts with a separator row instead of a header",
+          })
+        end
+      else
+        if idx == table_start_idx + 1 and not is_separator then
+          table.insert(diagnostics, {
+            lnum = idx - 1,
+            col = 0,
+            severity = vim.diagnostic.severity.WARN,
+            source = "reeloc-md",
+            message = "Missing table header separator row (| --- |)",
+          })
+        end
+        if expected_cols and #cells ~= expected_cols then
+          table.insert(diagnostics, {
+            lnum = idx - 1,
+            col = 0,
+            severity = vim.diagnostic.severity.WARN,
+            source = "reeloc-md",
+            message = string.format("Table column count mismatch (expected %d, got %d)", expected_cols, #cells),
+          })
         end
       end
 
@@ -55,8 +113,23 @@ local function render_extmarks(bufnr)
           col_widths[i] = math.max(col_widths[i] or 0, vim.fn.strdisplaywidth(cell))
         end
       end
+    else
+      table_start_idx = nil
+      expected_cols = nil
     end
   end
+
+  if open_fence_line then
+    table.insert(diagnostics, {
+      lnum = open_fence_line - 1,
+      col = 0,
+      severity = vim.diagnostic.severity.WARN,
+      source = "reeloc-md",
+      message = "Unclosed fenced code block",
+    })
+  end
+
+  vim.diagnostic.set(diag_ns, bufnr, diagnostics)
 
   -- Second pass: Render clean headers and fully aligned tables
   for idx, line in ipairs(lines) do
@@ -115,6 +188,13 @@ local function enable(bufnr)
   -- Start native Neovim Tree-sitter highlighting without custom concealing
   pcall(vim.treesitter.start, bufnr, "markdown")
 
+  -- Enable English-only spell checking for .md files.
+  -- Note: Neovim may prompt to download en.utf-8.spl if the local speller file is missing.
+  if is_md_file(bufnr) then
+    vim.opt_local.spelllang = "en"
+    vim.opt_local.spell = true
+  end
+
   render_extmarks(bufnr)
 
   local refresh_group = vim.api.nvim_create_augroup("ReelocMarkdownRefresh_" .. bufnr, { clear = true })
@@ -134,6 +214,10 @@ end
 local function disable(bufnr)
   vim.api.nvim_clear_autocmds({ group = "ReelocMarkdownRefresh_" .. bufnr })
   vim.api.nvim_buf_clear_namespace(bufnr, ns_id, 0, -1)
+  vim.diagnostic.reset(diag_ns, bufnr)
+  if is_md_file(bufnr) then
+    vim.opt_local.spell = false
+  end
   vim.b[bufnr].reeloc_md_enabled = false
 end
 
@@ -160,7 +244,7 @@ function M.setup(opts)
 
   vim.api.nvim_create_user_command("ReelocMarkdown", function()
     M.toggle()
-  end, { desc = "Toggle clean markdown headers and table formatting" })
+  end, { desc = "Toggle clean markdown headers, diagnostics, and table formatting" })
 
   vim.api.nvim_create_augroup("ReelocMarkdown", { clear = true })
   vim.api.nvim_create_autocmd("FileType", {
