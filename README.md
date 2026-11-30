@@ -15,6 +15,8 @@ Suggested though not mandatory; some functionality or terminal enhancements may 
 - `ripgrep-15.2.0-1.fc45.x86_64`
 - `libtree-sitter-python-0.25.0-4.fc45.x86_64`
 - `libtree-sitter-python-devel-0.25.0-4.fc45.x86_64`
+- `libtree-sitter-markdown-0.5.4-2.fc45.x86_64`
+- `wl-clipboard-2.3.0-2.fc45.x86_64` *(optional: clipboard)*
 - `zsh-5.9.2-3.fc45.x86_64` *(optional: shell environment)*
 - `zsh-autosuggestions-0.7.1-5.fc45.noarch` *(optional)*
 - `zsh-syntax-highlighting-0.8.0-8.fc45.noarch` *(optional)*
@@ -194,6 +196,7 @@ Quick reference snippets for running tests, switching shells, and inspecting map
 | **Open terminal running Zsh** | `:split \| terminal zsh` |
 | **Inspect mapping origin and scope** | `:verbose nmap <Space>e` |
 | **View plugin, LSP, and deprecation logs** | `:messages` |
+| **Copy logs to clipboard** | `:let @+ = execute('messages')` |
 | **List active and hidden buffers (and terminal jobs)** | `:buffers` |
 | **Switch between open buffers** | `:buffer <number>` (or `:bnext` / `:bprevious`) |
 
