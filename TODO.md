@@ -5,6 +5,7 @@
 ## Active / In Progress
 
 ## Backlog / Planned
+- [ ] Tree-sitter section folding (`za` / `zM`) for Markdown files
 
 ## Completed
 - [x] Timer python demo in tests
