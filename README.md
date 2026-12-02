@@ -242,7 +242,7 @@ dconf dump /org/gnome/Ptyxis/
 Open a new tab using the non-default Zsh profile (from either Bash or Zsh):
 
 ```bash
-ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID>
+ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID> --title "<title>"
 ```
 
 > [!NOTE]
