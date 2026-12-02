@@ -204,6 +204,58 @@ Quick reference snippets for running tests, switching shells, and inspecting map
 | **List active and hidden buffers (and terminal jobs)** | `:buffers` |
 | **Switch between open buffers** | `:buffer <number>` (or `:bnext` / `:bprevious`) |
 
+#### Zsh Configuration and Verification
+
+> Tested on `ptyxis-50.1-6.fc45.x86_64`
+
+##### Ptyxis Custom Command with No New Profile
+
+- From an existing terminal:
+```bash
+ptyxis --execute "/usr/bin/zsh --no-rcs"
+```
+
+##### Ptyxis New Profile Custom Command
+
+> [!IMPORTANT]
+> Creating a new profile may introduce configuration redundancy, or allow separate settings for Bash and Zsh shells.
+
+Set **Custom Command** to:
+
+```bash
+/usr/bin/zsh --no-rcs
+```
+
+##### Invoking `zshrc.example`
+
+- Works with either the single-profile (`--execute`) or dedicated-profile workflow.
+- Inside the new Zsh window:
+
+```zsh
+source /path/to/zshrc.example
+```
+
+##### Isolation Review
+
+Run in separate tabs/windows to verify cgroup scope isolation (each session spawns under a distinct `ptyxis-spawn-<UUID>.scope` unit):
+
+- `$$`: current shell process ID
+
+```bash
+systemctl --user status $$
+```
+
+##### Zsh Initial Config Files Verification
+
+- `-c`: command to execute after startup files are processed
+- `-i`: force interactive mode so startup files are evaluated
+- `--sourcetrace`: print each startup file as Zsh sources it
+- `--no-rcs`: skip user and global startup files (except `/etc/zshenv`) and suppress the `zsh-newuser-install` wizard
+
+```bash
+/usr/bin/zsh --no-rcs --sourcetrace -i -c exit
+```
+
 ### Built-in File Explorer (`netrw`)
 Minimal dependency file browsing and management using Neovim's native `netrw` explorer.
 
