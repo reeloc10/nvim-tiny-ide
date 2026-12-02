@@ -239,10 +239,13 @@ dconf dump /org/gnome/Ptyxis/
 # Expected: custom-command='/usr/bin/zsh --no-rcs'
 ```
 
-Open a new tab using the non-default Zsh profile (from either Bash or Zsh):
+> [!CAUTION]
+> Using `wl-copy` may overwrite your existing clipboard contents.
+
+Preload the `source` command into your clipboard (`right-click` + `Paste` once the focused tab opens) and launch a new tab using the non-default Zsh profile (from either Bash or Zsh):
 
 ```bash
-ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID> --title "<title>"
+echo -n "source /path/to/nvim-tiny-ide/zshrc.example" | wl-copy && ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID> --title "<title>"
 ```
 
 > [!NOTE]
