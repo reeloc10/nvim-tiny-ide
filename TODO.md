@@ -6,8 +6,6 @@
 
 ## Backlog / Planned
 - [ ] Tree-sitter section folding (`za` / `zM`) for Markdown files
-- [ ] Evaluating llama.cpp compilation with Vulkan API
-- [ ] Evaluating lighter Granite 4.2 official download and local use on CPU powered Fedora 45
 
 ## Completed
 - [x] Timer python demo in tests
@@ -22,3 +20,13 @@
 - [x] Dedicated left-side files navigator buffer
 - [x] Add basic markdown viewer
 - [x] Optimize tree-sitter node queries for faster python parsing
+
+## On Hold
+- [ ] Evaluating llama.cpp compilation with Vulkan API
+        dnf install clang cmake ninja-build glslc spirv-headers-devel vulkan-loader-devel vulkan-tools --setopt install_weak_deps=0 --downloadonly
+        Will increase system footprint: download ~ 120 MiB , additional footprint ~ 460 MiB
+        clang requires gcc's libstdc++-devel and gcc-c++ on Fedora 45
+- [ ] Evaluating lighter Granite 4.2 official download and local use on CPU powered Fedora 45
+        Depending on:
+          llama.cpp compilation
+          Possible additional descrete GPU card
