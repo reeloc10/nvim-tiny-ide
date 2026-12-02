@@ -210,6 +210,11 @@ Quick reference snippets for running tests, switching shells, and inspecting map
 
 ##### Ptyxis Custom Command with No New Profile
 
+> [!IMPORTANT]
+> Using the current profile avoids configuration redundancy, however:
+> - The spawned shell is still managed by the same primary Ptyxis process (while remaining isolated in its own `ptyxis-spawn-<UUID>.scope` unit).
+> - New tabs (`+` widget) are disabled in `--execute` windows.
+
 - From an existing terminal:
 ```bash
 ptyxis --execute "/usr/bin/zsh --no-rcs"
@@ -219,6 +224,7 @@ ptyxis --execute "/usr/bin/zsh --no-rcs"
 
 > [!IMPORTANT]
 > Creating a new profile may introduce configuration redundancy, or allow separate settings for Bash and Zsh shells.
+> - Retains full multi-tab support (`+` widget) under the same primary Ptyxis process.
 
 Set **Custom Command** to:
 
