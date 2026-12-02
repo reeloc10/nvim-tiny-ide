@@ -232,6 +232,22 @@ Set **Custom Command** to:
 /usr/bin/zsh --no-rcs
 ```
 
+Retrieve the non-default profile ID:
+
+```bash
+dconf dump /org/gnome/Ptyxis/
+# Expected: custom-command='/usr/bin/zsh --no-rcs'
+```
+
+Open a new tab using the non-default Zsh profile (from either Bash or Zsh):
+
+```bash
+ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID>
+```
+
+> [!NOTE]
+> Clicking `+` in the tab bar opens a tab with the **default** profile; use the `▾` profile dropdown or `--tab-with-profile` to open additional Zsh tabs.
+
 ##### Invoking `zshrc.example`
 
 - Works with either the single-profile (`--execute`) or dedicated-profile workflow.
