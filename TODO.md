@@ -6,6 +6,8 @@
 
 ## Backlog / Planned
 - [ ] Tree-sitter section folding (`za` / `zM`) for Markdown files
+- [ ] Evaluating llama.cpp compilation with Vulkan API
+- [ ] Evaluating lighter Granite 4.2 official download and local use on CPU powered Fedora 45
 
 ## Completed
 - [x] Timer python demo in tests
