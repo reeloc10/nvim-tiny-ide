@@ -22,14 +22,15 @@
 - [x] Optimize tree-sitter node queries for faster python parsing
 
 ## On Hold
+
 - [ ] Evaluating llama.cpp compilation with Vulkan API
   ```bash
   dnf install clang cmake ninja-build glslc spirv-headers-devel vulkan-loader-devel vulkan-tools --setopt install_weak_deps=0 --downloadonly
   ```
   * **Footprint:** Download ~120 MiB, additional footprint ~460 MiB.
 
-  > [!NOTE]
-  > `clang` requires `gcc`'s `libstdc++-devel` and `gcc-c++` on Fedora 45.
+> [!NOTE]
+> `clang` requires `gcc`'s `libstdc++-devel` and `gcc-c++` on Fedora 45.
 
 - [ ] Evaluating lighter Granite 4.2 official download and local use on CPU-powered Fedora 45
   * **Dependencies:** `llama.cpp` compilation, possible additional discrete GPU card.
