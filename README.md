@@ -257,7 +257,7 @@ echo -n "source /path/to/nvim-tiny-ide/zshrc.example" | wl-copy && ptyxis -d /de
 - Inside the new Zsh window:
 
 ```zsh
-source /path/to/zshrc.example
+source /path/to/nvim-tiny-ide/zshrc.example
 ```
 
 ##### Isolation Review
