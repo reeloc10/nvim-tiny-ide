@@ -208,18 +208,6 @@ Quick reference snippets for running tests, switching shells, and inspecting map
 
 > Tested on `ptyxis-50.1-6.fc45.x86_64`
 
-##### Ptyxis Custom Command with No New Profile
-
-> [!IMPORTANT]
-> Using the current profile avoids configuration redundancy, however:
-> - The spawned shell is still managed by the same primary Ptyxis process (while remaining isolated in its own `ptyxis-spawn-<UUID>.scope` unit).
-> - New tabs (`+` widget) are disabled in `--execute` windows.
-
-- From an existing terminal:
-```bash
-ptyxis --execute "/usr/bin/zsh --no-rcs"
-```
-
 ##### Ptyxis New Profile Custom Command
 
 > [!IMPORTANT]
@@ -250,6 +238,39 @@ echo -n "source /path/to/nvim-tiny-ide/zshrc.example" | wl-copy && ptyxis -d /de
 
 > [!NOTE]
 > Clicking `+` in the tab bar opens a tab with the **default** profile; use the `▾` profile dropdown or `--tab-with-profile` to open additional Zsh tabs.
+
+**New window multiple tabs flow example without changing the default profile:**
+
+- Open a new Ptyxis window manually from GNOME Shell; it starts with the default profile (Bash).
+- Open a new tab for invocations using the Zsh profile UUID:
+
+```bash
+echo -n "source /dev/shm/clones/nvim-tiny-ide/zshrc.example" | wl-copy && ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID> --title "Tabs Invoker"
+```
+
+- The new tab assumes focus; paste the initial command and close the initial Bash tab.
+- Invoke additional tabs from the invoker tab, pasting `source <zshrc file>` into each tab as it opens:
+
+```zsh
+echo -n "source /dev/shm/clones/nvim-tiny-ide/zshrc.example" | wl-copy && ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID> --title "System"
+echo -n "source /dev/shm/clones/nvim-tiny-ide/zshrc.example" | wl-copy && ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID> --title "Fedora Setup"
+echo -n "source /dev/shm/clones/nvim-tiny-ide/zshrc.example" | wl-copy && ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID> --title "Neovim IDE"
+echo -n "source /dev/shm/clones/nvim-tiny-ide/zshrc.example" | wl-copy && ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID> --title "Urllib Inspector"
+echo -n "source /dev/shm/clones/nvim-tiny-ide/zshrc.example" | wl-copy && ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID> --title "Package Queries"
+echo -n "source /dev/shm/clones/nvim-tiny-ide/zshrc.example" | wl-copy && ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID> --title "Ephemeral Sysroot"
+```
+
+##### Ptyxis Custom Command with No New Profile
+
+> [!IMPORTANT]
+> Using the current profile avoids configuration redundancy, however:
+> - The spawned shell is still managed by the same primary Ptyxis process (while remaining isolated in its own `ptyxis-spawn-<UUID>.scope` unit).
+> - New tabs (`+` widget) are disabled in `--execute` windows.
+
+- From an existing terminal:
+```bash
+ptyxis --execute "/usr/bin/zsh --no-rcs"
+```
 
 ##### Invoking `zshrc.example`
 
