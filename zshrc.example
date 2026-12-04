@@ -16,7 +16,7 @@ SAVEHIST=100000
 # Appends your newly entered commands instead of overwriting
 setopt appendhistory
 # Imports commands typed in other windows into your current session on the fly.
-setopt sharehistory
+# setopt sharehistory
 
 # Basic completion styling
 autoload -Uz compinit
