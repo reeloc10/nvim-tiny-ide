@@ -118,7 +118,7 @@ function M.setup(config)
 
       local hash = choice:match("^(%S+)")
       if hash then
-        diff(hash, true)
+        diff(hash) -- Passes nil for force_state so it cleanly switches views if a diff is already open
       end
     end)
   end
