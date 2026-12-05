@@ -53,8 +53,10 @@ function M.setup(config)
       return
     end
 
+    local git_object = target_ref == "STAGED" and (":" .. relpath) or (target_ref .. ":" .. relpath)
+
     local result = vim.system({
-      "git", "show", target_ref .. ":" .. relpath,
+      "git", "show", git_object,
     }, { text = true }):wait()
 
     if result.code ~= 0 then
@@ -99,10 +101,9 @@ function M.setup(config)
   end
 
   local function select_diff()
-    local items = util.recent_commits(30)
-    if #items == 0 then
-      print("[tiny_debugger] No git commits found.")
-      return
+    local items = { "STAGED (Index)" }
+    for _, commit in ipairs(util.recent_commits(30)) do
+      table.insert(items, commit)
     end
 
     vim.ui.select(items, {
@@ -146,6 +147,9 @@ function M.setup(config)
     nargs = "*",
     complete = function(lead)
       local matches = {}
+      if ("STAGED"):find(lead, 1, true) == 1 then
+        table.insert(matches, "STAGED")
+      end
       for _, commit in ipairs(util.recent_commits(30)) do
         if commit:find(lead, 1, true) == 1 then
           table.insert(matches, commit)
