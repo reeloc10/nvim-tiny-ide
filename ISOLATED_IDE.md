@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright 2026 reeloc10 -->
 
-# Isolated IDE & Language Playground (`bwrap` + Sysroot)
+# Isolated IDE & Language Playground (Bubblewrap + Sysroot)
 
 - A lightweight, minimal-privilege development and experimentation environment built from first principles using Bubblewrap (`bwrap`) namespaces and raw RPM sysroots—avoiding background daemons, Docker overhead, and host pollution.
 
@@ -21,13 +21,16 @@ mkdir -p /var/tmp/isolation/playgrounds/lang_name/workspace
 
 - See [fedora-setup](https://github.com/reeloc10/fedora-setup) for review and demonstration of isolated clangd environment for `llama.cpp` isolated build from source
 - It should include details of:
--- `dnf download`
--- `rpm --checksig`
--- `rpm2cpio "$F" | cpio -idmv -D`
+1. `dnf download`
+1. `rpm --checksig`
+1. `rpm2cpio "$F" | cpio -idmv -D`
 
 > [!CAUTION]
 > It is recommended to run `rpm --checksig *.rpm` after every download.
-> Verify that dnf is configured to performs signature check on rpm content. For example:
+
+> Verify that dnf is configured to performs signature check on rpm content.
+
+> For example:
 ```bash
 dnf --dump-main-config | grep gpg
 # Expected:
@@ -74,6 +77,8 @@ bwrap \
 | **Storage & Image Layers** | **Manual RPM extraction.** Built incrementally using `dnf download` and `rpm2cpio` directly into a flat directory tree (`/sysroot`), avoiding layered storage overhead. | **OCI Image Layers.** Uses union filesystems (OverlayFS) and layered tarballs downloaded from container registries. |
 | **Kernel & OS Boundary** | **Shared Host Kernel.** Directly shares the host Linux kernel while strictly isolating filesystems, mount points, PIDs, and networks via kernel namespaces. | **Shared Host Kernel.** Also shares the host Linux kernel (unlike full virtual machines), but wraps rootfs in a standardized container image format. |
 | **Overhead & Footprint** | **Minimalist.** Only contains the exact binaries and RPMs you manually unpack, keeping storage footprint tiny and boot/startup instantaneous. | **Moderate to Heavy.** Often includes pre-packaged base images, package managers, and init systems unless explicitly built from scratch (e.g., `scratch`). |
+| **Readonly libraries in memory** | **Same** libraries code allows serving multiple applications | **Redundant** libraries and core versions means reloading different versions to memory. |
+| **Bill Of Material** | **Reduced** Using the same libraries versions. | **Engorged** Multiple versions of same library means more versions to audit. |
 | **Portability & Distribution** | **Script-driven.** Recreated deterministically via shell scripts, `dnf download`, and local `bwrap` command flags. | **Container Images (`Dockerfile`, OCI tarballs).** Designed for easy publishing, pushing to registries, and multi-node orchestration (Kubernetes/Podman). |
 
 ### Under the Hood: Reaching Container-Level Guarantees from First Principles
@@ -95,7 +100,8 @@ In addition, you continue to enjoy Fedora's native dnf package menagement tools,
 
 > [!CAUTION]
 > User is extracting rpms manually into the sysroot.
-> User is responsible to download dependencies manually
+
+> User is responsible to download dependencies manually.
 
 > [!TIP]
 > This flow allows you to test partial rpms dnf closure without polluting your main system folder, using an isolated sysroot.
