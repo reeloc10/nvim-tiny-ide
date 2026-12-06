@@ -5,9 +5,13 @@
 ## Active / In Progress
 
 ## Backlog / Planned
+- [ ] Clangd C files support (additional language use case)
 - [ ] Tree-sitter section folding (`za` / `zM`) for Markdown files
 
 ## Completed
+- [x] Evaluating lighter Granite 4.2 official download and local use on CPU-powered Fedora 45
+  * **Dependencies:** `llama.cpp` compilation
+> `clang` requires `gcc`'s `libstdc++-devel` and `gcc-c++` on Fedora 45.
 - [x] Timer python demo in tests
 - [x] git worktree documentation, excluded from the IDE
 - [x] Shift may cause GitCommitVerbose editor quirk
@@ -28,9 +32,5 @@
   dnf install clang cmake ninja-build glslc spirv-headers-devel vulkan-loader-devel vulkan-tools --setopt install_weak_deps=0 --downloadonly
   ```
   * **Footprint:** Download ~120 MiB, additional footprint ~460 MiB.
-
-> [!NOTE]
-> `clang` requires `gcc`'s `libstdc++-devel` and `gcc-c++` on Fedora 45.
-
-- [ ] Evaluating lighter Granite 4.2 official download and local use on CPU-powered Fedora 45
-  * **Dependencies:** `llama.cpp` compilation, possible additional discrete GPU card.
+  * Capability of using an isolated sysroot acquired, and using isolated clang ; However, Vulkan has no meaning with no external dGPU
+  * Pending additional discrete GPU card.
