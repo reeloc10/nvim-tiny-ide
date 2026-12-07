@@ -137,3 +137,46 @@ bwrap \
   /zig_output/test_bin
 # Hello from isolated sysroot!
 ```
+
+1. Compiling and running zig file:
+```bash
+bwrap \
+  --unshare-all \
+  --dev /dev \
+  --proc /proc \
+  --tmpfs /tmp \
+  --tmpfs /cache \
+  --ro-bind /var/tmp/isolation/sysroot /sysroot \
+  --bind /var/tmp/isolation/packages/zig_output /zig_output \
+  --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
+  --ro-bind /usr/lib64 /usr/lib64 \
+  --ro-bind /lib64 /lib64 \
+  --clearenv \
+  --setenv PATH /sysroot/usr/bin \
+  --setenv LD_LIBRARY_PATH /sysroot/usr/lib64:/sysroot/usr/lib64/llvm21/lib64 \
+  --setenv HOME /cache \
+  --setenv XDG_CACHE_HOME /cache \
+  /sysroot/usr/bin/zig build-exe \
+    -target x86_64-linux-gnu \
+    --sysroot /sysroot \
+    /origin/sysroot_main.zig \
+    --cache-dir /cache \
+    --global-cache-dir /cache \
+    -femit-bin=/zig_output/test_bin_zig
+
+bwrap \
+  --unshare-all \
+  --dev /dev \
+  --proc /proc \
+  --tmpfs /tmp \
+  --ro-bind /var/tmp/isolation/sysroot /sysroot \
+  --ro-bind /var/tmp/isolation/packages/zig_output /zig_output \
+  --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
+  --ro-bind /usr/lib64 /usr/lib64 \
+  --ro-bind /lib64 /lib64 \
+  --clearenv \
+  --setenv PATH /sysroot/usr/bin \
+  --setenv LD_LIBRARY_PATH /sysroot/usr/lib64:/sysroot/usr/lib64/llvm21/lib64 \
+  /zig_output/test_bin_zig
+# Hello from isolated sysroot (Zig)!
+```
