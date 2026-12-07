@@ -180,3 +180,53 @@ bwrap \
   /zig_output/test_bin_zig
 # Hello from isolated sysroot (Zig)!
 ```
+
+1. Pedantic C example
+> [!NOTE]
+> If sanitizers throw a missing runtime library error (e.g., `libclang_rt.asan`), ensure `compiler-rt` (matching LLVM 21) is also extracted into your sysroot.
+```bash
+bwrap \
+  --unshare-all \
+  --dev /dev \
+  --proc /proc \
+  --tmpfs /tmp \
+  --tmpfs /cache \
+  --ro-bind /var/tmp/isolation/sysroot /sysroot \
+  --bind /var/tmp/isolation/packages/zig_output /zig_output \
+  --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
+  --ro-bind /usr/lib64 /usr/lib64 \
+  --ro-bind /lib64 /lib64 \
+  --clearenv \
+  --setenv PATH /sysroot/usr/bin \
+  --setenv LD_LIBRARY_PATH /sysroot/usr/lib64:/sysroot/usr/lib64/llvm21/lib64 \
+  --setenv HOME /cache \
+  --setenv XDG_CACHE_HOME /cache \
+  /sysroot/usr/bin/zig cc \
+    -target x86_64-linux-gnu \
+    --sysroot=/sysroot \
+    -Wall -Wextra -Werror -Wpedantic -Wshadow -Wcast-align \
+    -Wstrict-prototypes -Wold-style-definition -Wconversion \
+    -Wsign-conversion -Wformat=2 -Wundef -Wunreachable-code \
+    -fstack-clash-protection -fstack-protector-strong \
+    -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -O1 -fno-omit-frame-pointer \
+    -fsanitize=address,undefined,leak \
+    -fno-sanitize-recover=all \
+    /origin/sysroot_main.c \
+    -o /zig_output/test_bin_paranoid
+
+bwrap \
+  --unshare-all \
+  --dev /dev \
+  --proc /proc \
+  --tmpfs /tmp \
+  --ro-bind /var/tmp/isolation/sysroot /sysroot \
+  --ro-bind /var/tmp/isolation/packages/zig_output /zig_output \
+  --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
+  --ro-bind /usr/lib64 /usr/lib64 \
+  --ro-bind /lib64 /lib64 \
+  --clearenv \
+  --setenv PATH /sysroot/usr/bin \
+  --setenv LD_LIBRARY_PATH /sysroot/usr/lib64:/sysroot/usr/lib64/llvm21/lib64 \
+  /zig_output/test_bin_paranoid
+#Hello from isolated sysroot!
+```
