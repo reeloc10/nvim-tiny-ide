@@ -42,6 +42,9 @@ git clone --revision b39fe07e7fdbcf56e43ba2890b9f484f16969f90 --depth 1 "https:/
 git clone --revision d6d03830968cca6b7b9f24fd97ee348346a6905d --depth 1 "https://github.com/ziglibs/known-folders"
 ```
 
+> [!CAUTION]
+> The patch is licensed under the origin 3rd party MIT license.
+
 Applying build patch to zls source:
 
 ```bash
