@@ -97,8 +97,8 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
        /origin/sysroot_main.c \
        -o /zig_output/test_bin
    ```
-> [!CAUTION]
-> Omiting `-target x86_64-linux-gnu` may prevent output run.
+   > [!CAUTION]
+   > Omiting `-target x86_64-linux-gnu` may prevent output run.
 
 1. Running
    ```bash
@@ -182,8 +182,8 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
    ```
 
 1. Pedantic C example
-> [!NOTE]
-> If sanitizers throw a missing runtime library error (e.g., `libclang_rt.asan`), ensure `compiler-rt` (matching LLVM 21) is also extracted into your sysroot.
+   > [!NOTE]
+   > If sanitizers throw a missing runtime library error (e.g., `libclang_rt.asan`), ensure `compiler-rt` (matching LLVM 21) is also extracted into your sysroot.
    ```bash
    bwrap \
      --unshare-all \
@@ -232,12 +232,12 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
    ```
 
 1. Pedantic zig example
-Some details:
-- Overflow & Underflow Traps: Arithmetic operations (+, -, *) automatically panic and dump a stack trace on overflow rather than wrapping silently.
-- Bounds & Slice Checks: Any out-of-bounds array access or invalid slice indexing immediately triggers a hard panic.
-- Unreachable & Safety Traps: unreachable statements insert explicit trap instructions (ud2 on x86) so undefined behavior halts execution instantly.
-- Frame Pointer Retention (-fno-omit-frame-pointer): Ensures pristine stack unwinding for post-mortem analysis or perf/gdb tracking inside the sandbox.
-- Deep Reference Tracing (-freference-trace=10): Forces the compiler to output comprehensive instantiation and reference chains if any type error or safety violation surfaces.
+   Some details:
+   - Overflow & Underflow Traps: Arithmetic operations (+, -, *) automatically panic and dump a stack trace on overflow rather than wrapping silently.
+   - Bounds & Slice Checks: Any out-of-bounds array access or invalid slice indexing immediately triggers a hard panic.
+   - Unreachable & Safety Traps: unreachable statements insert explicit trap instructions (ud2 on x86) so undefined behavior halts execution instantly.
+   - Frame Pointer Retention (-fno-omit-frame-pointer): Ensures pristine stack unwinding for post-mortem analysis or perf/gdb tracking inside the sandbox.
+   - Deep Reference Tracing (-freference-trace=10): Forces the compiler to output comprehensive instantiation and reference chains if any type error or safety violation surfaces.
    ```bash
    bwrap \
      --unshare-all \
