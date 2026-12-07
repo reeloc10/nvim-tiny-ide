@@ -53,7 +53,7 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
    # zig-0:0.16.0-2.fc45.x86_64
    # clang21-libs-0:21.1.8-10.fc45.x86_64
    # llvm21-libs-0:21.1.8-10.fc45.x86_64
-```
+   ```
 
 1. Checking signatures:
    ```bash
@@ -74,7 +74,7 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
 
 ### bwrap zig compiler
 1. Compiling
-```bash
+   ```bash
 bwrap \
   --unshare-all \
   --dev /dev \
@@ -96,12 +96,12 @@ bwrap \
     --sysroot=/sysroot \
     /origin/sysroot_main.c \
     -o /zig_output/test_bin
-```
+   ```
 > [!CAUTION]
 > Omiting `-target x86_64-linux-gnu` may prevent output run.
 
 1. Running
-```bash
+   ```bash
 bwrap \
   --unshare-all \
   --dev /dev \
@@ -136,10 +136,10 @@ bwrap \
   --setenv LD_LIBRARY_PATH /sysroot/usr/lib64:/sysroot/usr/lib64/llvm21/lib64 \
   /zig_output/test_bin
 # Hello from isolated sysroot!
-```
+   ```
 
 1. Compiling and running zig file:
-```bash
+   ```bash
 bwrap \
   --unshare-all \
   --dev /dev \
@@ -179,12 +179,12 @@ bwrap \
   --setenv LD_LIBRARY_PATH /sysroot/usr/lib64:/sysroot/usr/lib64/llvm21/lib64 \
   /zig_output/test_bin_zig
 # Hello from isolated sysroot (Zig)!
-```
+   ```
 
 1. Pedantic C example
 > [!NOTE]
 > If sanitizers throw a missing runtime library error (e.g., `libclang_rt.asan`), ensure `compiler-rt` (matching LLVM 21) is also extracted into your sysroot.
-```bash
+   ```bash
 bwrap \
   --unshare-all \
   --dev /dev \
@@ -229,7 +229,7 @@ bwrap \
   --setenv LD_LIBRARY_PATH /sysroot/usr/lib64:/sysroot/usr/lib64/llvm21/lib64 \
   /zig_output/test_bin_paranoid
 #Hello from isolated sysroot!
-```
+   ```
 
 1. Pedantic zig example
 Some details:
@@ -238,7 +238,7 @@ Some details:
 - Unreachable & Safety Traps: unreachable statements insert explicit trap instructions (ud2 on x86) so undefined behavior halts execution instantly.
 - Frame Pointer Retention (-fno-omit-frame-pointer): Ensures pristine stack unwinding for post-mortem analysis or perf/gdb tracking inside the sandbox.
 - Deep Reference Tracing (-freference-trace=10): Forces the compiler to output comprehensive instantiation and reference chains if any type error or safety violation surfaces.
-```bash
+   ```bash
 bwrap \
   --unshare-all \
   --dev /dev \
@@ -281,4 +281,4 @@ bwrap \
   --setenv LD_LIBRARY_PATH /sysroot/usr/lib64:/sysroot/usr/lib64/llvm21/lib64 \
   /zig_output/test_bin_zig_ultra_paranoid
 #Hello from isolated sysroot (Zig)!
-```
+   ```
