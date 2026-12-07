@@ -282,3 +282,56 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
      /zig_output/test_bin_zig_ultra_paranoid
    #Hello from isolated sysroot (Zig)!
    ```
+6. C++ support
+   Inheritted standards from LLVM:
+   - C++98 / C++03
+   - C++11 / C++14
+   - C++17 / C++20
+   - C++23 (with robust feature support matching the bundled LLVM version)
+   - Example:
+   ```bash
+   bwrap \
+     --unshare-all \
+     --dev /dev \
+     --proc /proc \
+     --tmpfs /tmp \
+     --tmpfs /cache \
+     --ro-bind /var/tmp/isolation/sysroot /sysroot \
+     --bind /var/tmp/isolation/packages/zig_output /zig_output \
+     --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
+     --ro-bind /usr/lib64 /usr/lib64 \
+     --ro-bind /lib64 /lib64 \
+     --clearenv \
+     --setenv PATH /sysroot/usr/bin \
+     --setenv LD_LIBRARY_PATH /sysroot/usr/lib64:/sysroot/usr/lib64/llvm21/lib64 \
+     --setenv HOME /cache \
+     --setenv XDG_CACHE_HOME /cache \
+     /sysroot/usr/bin/zig c++ \
+       -target x86_64-linux-gnu \
+       --sysroot=/sysroot \
+       -std=c++20 \
+       -Wall -Wextra -Wpedantic \
+       /origin/sysroot_main.cpp \
+       -o /zig_output/test_cpp
+
+   bwrap \
+     --unshare-all \
+     --dev /dev \
+     --proc /proc \
+     --tmpfs /tmp \
+     --ro-bind /var/tmp/isolation/sysroot /sysroot \
+     --ro-bind /var/tmp/isolation/packages/zig_output /zig_output \
+     --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
+     --ro-bind /usr/lib64 /usr/lib64 \
+     --ro-bind /lib64 /lib64 \
+     --clearenv \
+     --setenv PATH /sysroot/usr/bin \
+     --setenv LD_LIBRARY_PATH /sysroot/usr/lib64:/sysroot/usr/lib64/llvm21/lib64 \
+     /zig_output/test_cpp
+   # Hello from isolated sysroot (C++)!
+   ```
+### C++ Compilation and Toolchain Quirks
+
+* **Driver Diagnostics Suppression:** When compiling C++ files via `zig c++`, standard library headers (`libc++`) bundled inside the Zig toolchain may trigger upstream nullability warnings (`-Wnullability-completeness`).
+* **Upstream Driver Behavior:** Driver-level (`-w`) and frontend-level (`-Xclang -w`) suppression flags are bypassed by the internal Zig compiler wrapper during specific template instantiations of string literal operators (e.g., `operator""s` for `char16_t` and `char32_t`).
+* **Workaround:** Since these warnings are strictly cosmetic and originate from bundled system headers rather than user code, compilation and binary execution remain fully functional. Build scripts or automation pipelines may filter them out via `grep -v` if needed.
