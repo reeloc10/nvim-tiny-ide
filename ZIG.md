@@ -97,10 +97,10 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
        /origin/sysroot_main.c \
        -o /zig_output/test_bin
    ```
-   > [!CAUTION]
-   > Omiting `-target x86_64-linux-gnu` may prevent output run.
+> [!CAUTION]
+> Omiting `-target x86_64-linux-gnu` may prevent output run.
 
-1. Running
+2. Running
    ```bash
    bwrap \
      --unshare-all \
@@ -138,7 +138,7 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
    # Hello from isolated sysroot!
    ```
 
-1. Compiling and running zig file:
+3. Compiling and running zig file:
    ```bash
    bwrap \
      --unshare-all \
@@ -181,9 +181,9 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
    # Hello from isolated sysroot (Zig)!
    ```
 
-1. Pedantic C example
-   > [!NOTE]
-   > If sanitizers throw a missing runtime library error (e.g., `libclang_rt.asan`), ensure `compiler-rt` (matching LLVM 21) is also extracted into your sysroot.
+4. Pedantic C example
+> [!NOTE]
+> If sanitizers throw a missing runtime library error (e.g., `libclang_rt.asan`), ensure `compiler-rt` (matching LLVM 21) is also extracted into your sysroot.
    ```bash
    bwrap \
      --unshare-all \
@@ -231,7 +231,7 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
    #Hello from isolated sysroot!
    ```
 
-1. Pedantic zig example
+5. Pedantic zig example
    Some details:
    - Overflow & Underflow Traps: Arithmetic operations (+, -, *) automatically panic and dump a stack trace on overflow rather than wrapping silently.
    - Bounds & Slice Checks: Any out-of-bounds array access or invalid slice indexing immediately triggers a hard panic.
