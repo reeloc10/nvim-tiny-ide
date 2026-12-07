@@ -1,0 +1,1209 @@
+diff --git a/build.zig.zon b/build.zig.zon
+index 62a86fd..f565a7a 100644
+--- a/build.zig.zon
++++ b/build.zig.zon
+@@ -14,22 +14,14 @@
+     // Must be kept in sync with the `deps.nix` for the Nix flake.
+     // If you do not use Nix, a ZLS maintainer can take care of this.
+     .dependencies = .{
++        .lsp_kit = .{
++        .path = "../lsp-kit",
++        },
+         .known_folders = .{
+-            .url = "https://github.com/ziglibs/known-folders/archive/d6d03830968cca6b7b9f24fd97ee348346a6905d.tar.gz",
+-            .hash = "known_folders-0.0.0-Fy-PJk3KAACzUg2us_0JvQQmod1ZA8jBt7MuoKCihq88",
++        .path = "../known-folders",
+         },
+         .diffz = .{
+-            .url = "https://github.com/ziglibs/diffz/archive/b39fe07e7fdbcf56e43ba2890b9f484f16969f90.tar.gz",
+-            .hash = "diffz-0.0.1-G2tlISzNAQCldmOcINavGmF1zdt20NFPXeM8d07jp_68",
+-        },
+-        .lsp_kit = .{
+-            .url = "https://github.com/zigtools/lsp-kit/archive/b886a2b0d5cee85ecbcc3089b863f7517cc9ff7f.tar.gz",
+-            .hash = "lsp_kit-0.1.0-bi_PL3IyDACfp1xdTnkiOHEok2YpPCCCJHuuOcNzjl1D",
+-        },
+-        .tracy = .{
+-            .url = "https://github.com/wolfpld/tracy/archive/refs/tags/v0.13.1.tar.gz",
+-            .hash = "N-V-__8AAOncKwEm1F9c5LrT7HMNmRMYX8-fAoqpc6YyTu9X",
+-            .lazy = true,
++        .path = "../diffz",
+         },
+     },
+     .paths = .{""},
+diff --git a/src/DiagnosticsCollection.zig b/src/DiagnosticsCollection.zig
+index 2dbbe16..f623676 100644
+--- a/src/DiagnosticsCollection.zig
++++ b/src/DiagnosticsCollection.zig
+@@ -1,6 +1,5 @@
+ const std = @import("std");
+ const lsp = @import("lsp");
+-const tracy = @import("tracy");
+ const offsets = @import("offsets.zig");
+ const Uri = @import("Uri.zig");
+ 
+@@ -72,8 +71,6 @@ pub fn pushSingleDocumentDiagnostics(
+         error_bundle: std.zig.ErrorBundle,
+     },
+ ) error{OutOfMemory}!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     collection.mutex.lockUncancelable(collection.io);
+     defer collection.mutex.unlock(collection.io);
+@@ -124,8 +121,6 @@ pub fn pushErrorBundle(
+     src_base_path: ?[]const u8,
+     error_bundle: std.zig.ErrorBundle,
+ ) error{OutOfMemory}!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     var new_error_bundle: std.zig.ErrorBundle.Wip = undefined;
+     try new_error_bundle.init(collection.allocator);
+@@ -186,8 +181,6 @@ pub fn pushErrorBundle(
+ }
+ 
+ pub fn clearErrorBundle(collection: *DiagnosticsCollection, tag: Tag) void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     collection.mutex.lockUncancelable(collection.io);
+     defer collection.mutex.unlock(collection.io);
+@@ -212,8 +205,6 @@ pub fn clearErrorBundle(collection: *DiagnosticsCollection, tag: Tag) void {
+ }
+ 
+ pub fn clearSingleDocumentDiagnostics(collection: *DiagnosticsCollection, document_uri: Uri) void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     collection.mutex.lockUncancelable(collection.io);
+     defer collection.mutex.unlock(collection.io);
+diff --git a/src/DocumentScope.zig b/src/DocumentScope.zig
+index cd3a44b..5552a71 100644
+--- a/src/DocumentScope.zig
++++ b/src/DocumentScope.zig
+@@ -3,7 +3,6 @@
+ const std = @import("std");
+ const ast = @import("ast.zig");
+ const Ast = std.zig.Ast;
+-const tracy = @import("tracy");
+ const offsets = @import("offsets.zig");
+ 
+ const DocumentScope = @This();
+@@ -486,8 +485,6 @@ const ScopeContext = struct {
+ };
+ 
+ pub fn init(allocator: std.mem.Allocator, tree: *const Ast) error{OutOfMemory}!DocumentScope {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     var document_scope: DocumentScope = .{
+         .scopes = .empty,
+@@ -766,8 +763,6 @@ noinline fn walkContainerDecl(
+     tree: *const Ast,
+     node_idx: Ast.Node.Index,
+ ) error{OutOfMemory}!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     var buf: [2]Ast.Node.Index = undefined;
+     const container_decl = tree.fullContainerDecl(&buf, node_idx).?;
+diff --git a/src/DocumentStore.zig b/src/DocumentStore.zig
+index e40a988..7477df7 100644
+--- a/src/DocumentStore.zig
++++ b/src/DocumentStore.zig
+@@ -10,7 +10,6 @@ const lsp = @import("lsp");
+ const Ast = std.zig.Ast;
+ const BuildAssociatedConfig = @import("BuildAssociatedConfig.zig");
+ pub const BuildConfig = @import("build_runner/shared.zig").BuildConfig;
+-const tracy = @import("tracy");
+ const translate_c = @import("translate_c.zig");
+ const DocumentScope = @import("DocumentScope.zig");
+ const DiagnosticsCollection = @import("DiagnosticsCollection.zig");
+@@ -102,8 +101,6 @@ pub const BuildFile = struct {
+         /// Stores the `root_source_file`. Caller owns returned memory.
+         yes: []const u8,
+     } {
+-        const tracy_zone = tracy.trace(@src());
+-        defer tracy_zone.end();
+ 
+         const allocator = store.allocator;
+         const io = store.io;
+@@ -411,8 +408,6 @@ pub const Handle = struct {
+         text: [:0]const u8,
+         allocator: std.mem.Allocator,
+     ) error{OutOfMemory}!void {
+-        const tracy_zone = tracy.traceNamed(@src(), "Handle.refresh");
+-        defer tracy_zone.end();
+ 
+         const mode: Ast.Mode = if (std.mem.eql(u8, std.Io.Dir.path.extension(handle.uri.raw), ".zon")) .zon else .zig;
+         var new_tree = try parseTree(allocator, text, mode);
+@@ -461,8 +456,6 @@ pub const Handle = struct {
+     }
+ 
+     fn parseTree(allocator: std.mem.Allocator, new_text: [:0]const u8, mode: Ast.Mode) error{OutOfMemory}!Ast {
+-        const tracy_zone = tracy.traceNamed(@src(), "Ast.parse");
+-        defer tracy_zone.end();
+ 
+         var tree = try Ast.parse(allocator, new_text, mode);
+         errdefer tree.deinit(allocator);
+@@ -486,8 +479,6 @@ pub const Handle = struct {
+         file_imports: *std.ArrayList(Uri),
+         cimports: *std.MultiArrayList(CImportHandle),
+     ) error{OutOfMemory}!void {
+-        const tracy_zone = tracy.trace(@src());
+-        defer tracy_zone.end();
+ 
+         const parsed_uri = uri.toStdUri();
+ 
+@@ -560,8 +551,6 @@ pub const Handle = struct {
+     /// Caller must free `Handle.uri` if needed.
+     /// Keep in sync with `dead`.
+     fn deinit(self: *Handle, allocator: std.mem.Allocator) void {
+-        const tracy_zone = tracy.trace(@src());
+-        defer tracy_zone.end();
+ 
+         if (self.impl.has_tree_and_source) {
+             allocator.free(self.tree.source);
+@@ -611,8 +600,6 @@ pub const Handle = struct {
+             }
+ 
+             pub fn get(lazy: *LazyResource, handle: *Handle) error{OutOfMemory}!*const T {
+-                const tracy_zone = tracy.traceNamed(@src(), "Lazy(" ++ @typeName(T) ++ ").get");
+-                defer tracy_zone.end();
+ 
+                 const store = handle.impl.store;
+                 const io = store.io;
+@@ -626,8 +613,6 @@ pub const Handle = struct {
+             }
+ 
+             pub fn getOrNull(lazy: *LazyResource, handle: *Handle) ?*const T {
+-                const tracy_zone = tracy.traceNamed(@src(), "Lazy(" ++ @typeName(T) ++ ").getOrNull");
+-                defer tracy_zone.end();
+ 
+                 const store = handle.impl.store;
+                 const io = store.io;
+@@ -738,8 +723,6 @@ const ReadFileError = std.mem.Allocator.Error || std.Io.Cancelable || std.Io.Fil
+ 
+ /// Must satisfy `uri.isFileScheme()`.
+ fn readFile(self: *DocumentStore, uri: Uri) ReadFileError![:0]u8 {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const file_path = uri.toFsPath(self.allocator) catch |err| switch (err) {
+         error.UnsupportedScheme => unreachable,
+@@ -777,8 +760,6 @@ fn readFile(self: *DocumentStore, uri: Uri) ReadFileError![:0]u8 {
+ /// **Thread safe** takes an exclusive lock
+ /// This function does not protect against data races from modifying the Handle
+ pub fn getOrLoadHandle(self: *DocumentStore, uri: Uri) error{ Canceled, OutOfMemory }!?*Handle {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (!uri.isFileScheme()) return self.getHandle(uri);
+     return self.createAndStoreDocument(
+@@ -838,8 +819,6 @@ fn getOrLoadBuildFile(self: *DocumentStore, uri: Uri) error{ Canceled, OutOfMemo
+ /// Opens a document that is synced over the LSP protocol (`textDocument/didOpen`).
+ /// **Not thread safe**
+ pub fn openLspSyncedDocument(self: *DocumentStore, uri: Uri, text: []const u8) error{ Canceled, OutOfMemory }!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (self.getHandle(uri)) |handle| {
+         if (handle.lsp_synced) {
+@@ -865,8 +844,6 @@ pub fn openLspSyncedDocument(self: *DocumentStore, uri: Uri, text: []const u8) e
+ /// Closes a document that has been synced over the LSP protocol (`textDocument/didClose`).
+ /// **Not thread safe**
+ pub fn closeLspSyncedDocument(self: *DocumentStore, uri: Uri) void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const handle_index = self.handles.getIndex(uri) orelse {
+         log.warn("Document not found: {s}", .{uri.raw});
+@@ -892,8 +869,6 @@ pub fn closeLspSyncedDocument(self: *DocumentStore, uri: Uri) void {
+ /// Takes ownership of `new_text` which has to be allocated with this DocumentStore's allocator.
+ /// **Not thread safe**
+ pub fn refreshLspSyncedDocument(self: *DocumentStore, uri: Uri, new_text: [:0]const u8) error{ Canceled, OutOfMemory }!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (self.getHandle(uri)) |old_handle| {
+         if (!old_handle.lsp_synced) {
+@@ -920,8 +895,6 @@ pub fn refreshLspSyncedDocument(self: *DocumentStore, uri: Uri, new_text: [:0]co
+ /// Refreshes a document from the file system, unless said document is synced over the LSP protocol.
+ /// **Not thread safe**
+ pub fn refreshDocumentFromFileSystem(self: *DocumentStore, uri: Uri, should_delete: bool) error{ Canceled, OutOfMemory }!bool {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (should_delete) {
+         const index = self.handles.getIndex(uri) orelse return false;
+@@ -972,8 +945,6 @@ pub fn invalidateBuildFile(self: *DocumentStore, build_file_uri: Uri) void {
+ const LoadDirectoryError = error{UnsupportedScheme} || std.mem.Allocator.Error || std.Io.Dir.OpenError;
+ 
+ pub fn loadDirectoryRecursive(store: *DocumentStore, directory_uri: Uri) LoadDirectoryError!usize {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const workspace_path = try directory_uri.toFsPath(store.allocator);
+     defer store.allocator.free(workspace_path);
+@@ -1036,8 +1007,6 @@ pub fn loadTrigramStores(
+     store: *DocumentStore,
+     filter_uris: []const std.Uri,
+ ) error{ OutOfMemory, Canceled }![]*DocumentStore.Handle {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     var handles: std.ArrayList(*DocumentStore.Handle) = .empty;
+     errdefer handles.deinit(store.allocator);
+@@ -1190,8 +1159,6 @@ fn notifyBuildEnd(self: *DocumentStore, status: EndStatus) void {
+ }
+ 
+ fn invalidateBuildFileWorker(self: *DocumentStore, build_file: *BuildFile) std.Io.Cancelable!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     {
+         try build_file.impl.mutex.lock(self.io);
+@@ -1300,8 +1267,6 @@ pub fn isInStd(uri: Uri) bool {
+ /// looks for a `zls.build.json` file in the build file directory
+ /// has to be freed with `json_compat.parseFree`
+ fn loadBuildAssociatedConfiguration(io: std.Io, allocator: std.mem.Allocator, build_file: BuildFile) !std.json.Parsed(BuildAssociatedConfig) {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const build_file_path = try build_file.uri.toFsPath(allocator);
+     defer allocator.free(build_file_path);
+@@ -1325,8 +1290,6 @@ fn loadBuildAssociatedConfiguration(io: std.Io, allocator: std.mem.Allocator, bu
+ }
+ 
+ fn prepareBuildRunnerArgs(self: *DocumentStore, build_file_uri: Uri) error{OutOfMemory}![][]const u8 {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const base_args = &[_][]const u8{
+         self.config.zig_exe_path.?,
+@@ -1362,8 +1325,6 @@ fn prepareBuildRunnerArgs(self: *DocumentStore, build_file_uri: Uri) error{OutOf
+ 
+ /// Runs the build.zig and extracts include directories and packages
+ fn loadBuildConfiguration(self: *DocumentStore, build_file_uri: Uri, build_file_version: u32) !std.json.Parsed(BuildConfig) {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     std.debug.assert(self.config.zig_exe_path != null);
+     std.debug.assert(self.config.build_runner_path != null);
+@@ -1382,8 +1343,6 @@ fn loadBuildConfiguration(self: *DocumentStore, build_file_uri: Uri, build_file_
+     }
+ 
+     const zig_run_result = blk: {
+-        const tracy_zone2 = tracy.trace(@src());
+-        defer tracy_zone2.end();
+         break :blk try std.process.run(
+             self.allocator,
+             self.io,
+@@ -1471,8 +1430,6 @@ fn buildDotZigExists(io: std.Io, dir_path: []const u8) std.Io.Cancelable!bool {
+ /// See `Handle.getAssociatedBuildFile`.
+ /// Caller owns returned memory.
+ fn collectPotentialBuildFiles(self: *DocumentStore, uri: Uri) error{ Canceled, OutOfMemory }![]*BuildFile {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (isInStd(uri)) return &.{};
+ 
+@@ -1520,8 +1477,6 @@ fn collectPotentialBuildFiles(self: *DocumentStore, uri: Uri) error{ Canceled, O
+ }
+ 
+ fn createBuildFile(self: *DocumentStore, uri: Uri) error{ Canceled, OutOfMemory }!BuildFile {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     var build_file: BuildFile = .{
+         .uri = try uri.dupe(self.allocator),
+@@ -1572,8 +1527,6 @@ fn createAndStoreDocument(
+     file_source: FileSource,
+     options: CreateAndStoreOptions,
+ ) ReadFileError!*Handle {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     std.debug.assert(!(options.lsp_synced and !options.override));
+     std.debug.assert(!(options.lsp_synced and file_source == .uri));
+@@ -1695,8 +1648,6 @@ pub fn collectIncludeDirs(
+ ) error{ Canceled, OutOfMemory }!bool {
+     comptime std.debug.assert(supports_build_system);
+ 
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     var arena_allocator: std.heap.ArenaAllocator = .init(allocator);
+     defer arena_allocator.deinit();
+@@ -1790,8 +1741,6 @@ pub fn collectCMacros(
+ pub fn resolveCImport(self: *DocumentStore, handle: *Handle, node: Ast.Node.Index) error{ Canceled, OutOfMemory }!?Uri {
+     comptime std.debug.assert(supports_build_system);
+ 
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (self.config.zig_exe_path == null) return null;
+     if (self.config.zig_lib_dir == null) return null;
+@@ -1981,8 +1930,6 @@ pub fn uriFromImportStr(
+     handle: *Handle,
+     import_str: []const u8,
+ ) error{ Canceled, OutOfMemory }!UriFromImportStringResult {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (std.mem.endsWith(u8, import_str, ".zig") or std.mem.endsWith(u8, import_str, ".zon")) {
+         const parsed_uri = handle.uri.toStdUri();
+diff --git a/src/Server.zig b/src/Server.zig
+index b7d48eb..6cd3db8 100644
+--- a/src/Server.zig
++++ b/src/Server.zig
+@@ -15,7 +15,6 @@ const lsp = @import("lsp");
+ const types = lsp.types;
+ const Analyser = @import("analysis.zig");
+ const offsets = @import("offsets.zig");
+-const tracy = @import("tracy");
+ const diff = @import("diff.zig");
+ const Uri = @import("Uri.zig");
+ const InternPool = @import("analyser/analyser.zig").InternPool;
+@@ -147,8 +146,6 @@ pub const Status = enum {
+ };
+ 
+ fn sendToClientResponse(server: *Server, id: lsp.JsonRPCMessage.ID, result: anytype) error{ Canceled, OutOfMemory }![]u8 {
+-    const tracy_zone = tracy.traceNamed(@src(), "sendToClientResponse(" ++ @typeName(@TypeOf(result)) ++ ")");
+-    defer tracy_zone.end();
+ 
+     // TODO validate result type is a possible response
+     // TODO validate response is from a client to server request
+@@ -162,8 +159,6 @@ fn sendToClientResponse(server: *Server, id: lsp.JsonRPCMessage.ID, result: anyt
+ }
+ 
+ fn sendToClientRequest(server: *Server, id: lsp.JsonRPCMessage.ID, method: []const u8, params: anytype) error{ Canceled, OutOfMemory }![]u8 {
+-    const tracy_zone = tracy.traceNamed(@src(), "sendToClientRequest(" ++ @typeName(@TypeOf(params)) ++ ")");
+-    defer tracy_zone.end();
+ 
+     // TODO validate method is a request
+     // TODO validate method is server to client
+@@ -178,8 +173,6 @@ fn sendToClientRequest(server: *Server, id: lsp.JsonRPCMessage.ID, method: []con
+ }
+ 
+ fn sendToClientNotification(server: *Server, method: []const u8, params: anytype) error{ Canceled, OutOfMemory }![]u8 {
+-    const tracy_zone = tracy.traceNamed(@src(), "sendToClientRequest(" ++ @typeName(@TypeOf(params)) ++ ")");
+-    defer tracy_zone.end();
+ 
+     // TODO validate method is a notification
+     // TODO validate method is server to client
+@@ -193,8 +186,6 @@ fn sendToClientNotification(server: *Server, method: []const u8, params: anytype
+ }
+ 
+ fn sendToClientResponseError(server: *Server, id: lsp.JsonRPCMessage.ID, err: lsp.JsonRPCMessage.Response.Error) error{ Canceled, OutOfMemory }![]u8 {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const response: lsp.JsonRPCMessage = .{
+         .response = .{ .id = id, .result_or_error = .{ .@"error" = err } },
+@@ -210,8 +201,6 @@ fn sendToClientInternal(io: std.Io, allocator: std.mem.Allocator, transport: ?*l
+     errdefer allocator.free(message_stringified);
+ 
+     if (transport) |t| {
+-        const tracy_zone = tracy.traceNamed(@src(), "Transport.writeJsonMessage");
+-        defer tracy_zone.end();
+ 
+         t.writeJsonMessage(io, message_stringified) catch |err| switch (err) {
+             error.Canceled => return error.Canceled,
+@@ -682,8 +671,6 @@ fn requestConfiguration(server: *Server) Error!void {
+ 
+ /// Handle the response of the `workspace/configuration` request.
+ fn handleConfiguration(server: *Server, json: std.json.Value) error{ Canceled, OutOfMemory }!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const result: std.json.Value = switch (json) {
+         .array => |arr| blk: {
+@@ -1685,8 +1672,6 @@ pub const CreateOptions = struct {
+ };
+ 
+ pub fn create(options: CreateOptions) std.mem.Allocator.Error!*Server {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const io = options.io;
+     const allocator = options.allocator;
+@@ -1762,8 +1747,6 @@ pub fn loop(server: *Server) LoopError!void {
+         errdefer arena_allocator.deinit();
+ 
+         const message = message: {
+-            const tracy_zone = tracy.traceNamed(@src(), "Message.parse");
+-            defer tracy_zone.end();
+             break :message Message.parseFromSliceLeaky(
+                 arena_allocator.allocator(),
+                 json_message,
+@@ -1793,9 +1776,6 @@ pub fn sendJsonMessageSync(server: *Server, json_message: []const u8) Error!?[]u
+ 
+ pub fn sendRequestSync(server: *Server, arena: std.mem.Allocator, comptime method: []const u8, params: lsp.ParamsType(method)) Error!lsp.ResultType(method) {
+     comptime std.debug.assert(lsp.isRequestMethod(method));
+-    const tracy_zone = tracy.traceNamed(@src(), "sendRequestSync(" ++ method ++ ")");
+-    defer tracy_zone.end();
+-    tracy_zone.setName(method);
+ 
+     const Params = std.meta.Tag(HandledRequestParams);
+     if (!@hasField(Params, method)) return null;
+@@ -1830,9 +1810,6 @@ pub fn sendRequestSync(server: *Server, arena: std.mem.Allocator, comptime metho
+ 
+ pub fn sendNotificationSync(server: *Server, arena: std.mem.Allocator, comptime method: []const u8, params: lsp.ParamsType(method)) Error!void {
+     comptime std.debug.assert(lsp.isNotificationMethod(method));
+-    const tracy_zone = tracy.traceNamed(@src(), "sendNotificationSync(" ++ method ++ ")");
+-    defer tracy_zone.end();
+-    tracy_zone.setName(method);
+ 
+     const Params = std.meta.Tag(HandledNotificationParams);
+     if (!@hasField(Params, method)) return null;
+@@ -1862,8 +1839,6 @@ pub fn sendMessageSync(server: *Server, arena: std.mem.Allocator, comptime metho
+ }
+ 
+ fn processMessage(server: *Server, arena: std.mem.Allocator, message: Message) Error!?[]u8 {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     try server.validateMessage(message);
+ 
+@@ -1927,8 +1902,6 @@ fn processMessageReportError(server: *Server, arena_state: std.heap.ArenaAllocat
+ }
+ 
+ fn validateMessage(server: *const Server, message: Message) Error!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const method = switch (message) {
+         .request => |request| switch (request.params) {
+@@ -1972,8 +1945,6 @@ fn validateMessage(server: *const Server, message: Message) Error!void {
+ }
+ 
+ fn handleResponse(server: *Server, response: lsp.JsonRPCMessage.Response) Error!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (response.id == null) {
+         log.warn("received response from client without id!", .{});
+diff --git a/src/analysis.zig b/src/analysis.zig
+index 1c3d953..d388597 100644
+--- a/src/analysis.zig
++++ b/src/analysis.zig
+@@ -15,7 +15,6 @@ const offsets = @import("offsets.zig");
+ const Uri = @import("Uri.zig");
+ const log = std.log.scoped(.analysis);
+ const ast = @import("ast.zig");
+-const tracy = @import("tracy");
+ const InternPool = @import("analyser/InternPool.zig");
+ const ErrorMsg = @import("analyser/error_msg.zig").ErrorMsg;
+ const references = @import("features/references.zig");
+@@ -665,8 +664,6 @@ pub fn isTypeFunction(tree: *const Ast, func: Ast.full.FnProto) bool {
+ /// const other = decl.middle.other;
+ ///```
+ pub fn resolveVarDeclAlias(analyser: *Analyser, decl: DeclWithHandle) Error!?DeclWithHandle {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const initial_node = switch (decl.decl) {
+         .ast_node => |node| node,
+@@ -1742,8 +1739,6 @@ fn resolvePeerTypesInternal(analyser: *Analyser, a: Type, b: Type) error{OutOfMe
+ }
+ 
+ fn resolveCallsiteReferences(analyser: *Analyser, decl_handle: DeclWithHandle) Error!?Type {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const pay = switch (decl_handle.decl) {
+         .function_parameter => |pay| pay,
+@@ -1951,8 +1946,6 @@ fn resolveTypeOfNodeInternal(analyser: *Analyser, options: ResolveOptions) Error
+ }
+ 
+ pub fn resolveBindingOfNode(analyser: *Analyser, options: ResolveOptions) Error!?Binding {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     return analyser.resolveBindingOfNodeInternal(options);
+ }
+@@ -5359,8 +5352,6 @@ pub fn getPositionContext(
+     /// Should we look beyond the `source_index`? `false` for completions, `true` otherwise (hover, goto, etc.)
+     lookahead: bool,
+ ) error{OutOfMemory}!PositionContext {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     var line_loc = if (lookahead) offsets.lineLocAtIndex(tree.source, source_index) else offsets.lineLocUntilIndex(tree.source, source_index);
+ 
+@@ -5899,8 +5890,6 @@ pub const DeclWithHandle = struct {
+     }
+ 
+     pub fn resolveType(self: DeclWithHandle, analyser: *Analyser) Error!?Type {
+-        const tracy_zone = tracy.trace(@src());
+-        defer tracy_zone.end();
+ 
+         const tree = &self.handle.tree;
+         var resolved_ty = switch (self.decl) {
+@@ -6873,8 +6862,6 @@ pub fn getSymbolEnumLiteral(
+     source_index: usize,
+     name: []const u8,
+ ) Error!?DeclWithHandle {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const tree = &handle.tree;
+     const nodes = try ast.nodesOverlappingIndex(analyser.arena, tree, source_index);
+@@ -6887,8 +6874,6 @@ pub fn resolveStructInitType(
+     handle: *DocumentStore.Handle,
+     source_index: usize,
+ ) Error!?Type {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const tree = &handle.tree;
+     const nodes = try ast.nodesOverlappingIndex(analyser.arena, tree, source_index);
+@@ -6929,8 +6914,6 @@ pub fn getSymbolFieldAccessesArrayList(
+     decls_with_handles: *std.ArrayList(DeclWithHandle),
+     property_types: *std.ArrayList(Type),
+ ) Error!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (try analyser.getFieldAccessType(handle, source_index, held_loc)) |ty| {
+         const container_handle = try analyser.resolveDerefType(ty) orelse ty;
+diff --git a/src/features/code_actions.zig b/src/features/code_actions.zig
+index d01ad55..7e64dff 100644
+--- a/src/features/code_actions.zig
++++ b/src/features/code_actions.zig
+@@ -10,7 +10,6 @@ const Analyser = @import("../analysis.zig");
+ const ast = @import("../ast.zig");
+ const types = @import("lsp").types;
+ const offsets = @import("../offsets.zig");
+-const tracy = @import("tracy");
+ 
+ pub const Builder = struct {
+     arena: std.mem.Allocator,
+@@ -26,8 +25,6 @@ pub const Builder = struct {
+         builder: *Builder,
+         error_bundle: std.zig.ErrorBundle,
+     ) error{OutOfMemory}!void {
+-        const tracy_zone = tracy.trace(@src());
+-        defer tracy_zone.end();
+ 
+         var remove_capture_actions: std.AutoHashMapUnmanaged(types.Range, void) = .empty;
+ 
+@@ -85,8 +82,6 @@ pub const Builder = struct {
+         builder: *Builder,
+         range: types.Range,
+     ) error{OutOfMemory}!void {
+-        const tracy_zone = tracy.trace(@src());
+-        defer tracy_zone.end();
+ 
+         const tree = &builder.handle.tree;
+ 
+@@ -132,8 +127,6 @@ pub fn generateStringLiteralCodeActions(
+     builder: *Builder,
+     token: Ast.TokenIndex,
+ ) error{OutOfMemory}!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (!builder.wantKind(.refactor)) return;
+ 
+@@ -175,8 +168,6 @@ pub fn generateMultilineStringCodeActions(
+     builder: *Builder,
+     token: Ast.TokenIndex,
+ ) error{OutOfMemory}!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (!builder.wantKind(.refactor)) return;
+ 
+@@ -245,8 +236,6 @@ pub fn collectAutoDiscardDiagnostics(
+     diagnostics: *std.ArrayList(types.Diagnostic),
+     offset_encoding: offsets.Encoding,
+ ) error{ Canceled, OutOfMemory }!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+     const tree = &handle.tree;
+ 
+     // search for the following pattern:
+@@ -302,8 +291,6 @@ pub fn collectAutoDiscardDiagnostics(
+ }
+ 
+ fn handleNonCamelcaseFunction(builder: *Builder, loc: offsets.Loc) error{OutOfMemory}!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (!builder.wantKind(.quickfix)) return;
+ 
+@@ -322,8 +309,6 @@ fn handleNonCamelcaseFunction(builder: *Builder, loc: offsets.Loc) error{OutOfMe
+ }
+ 
+ fn handleUnusedFunctionParameter(builder: *Builder, loc: offsets.Loc) error{OutOfMemory}!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (!builder.wantKind(.@"source.fixAll") and !builder.wantKind(.quickfix)) return;
+ 
+@@ -387,8 +372,6 @@ fn handleUnusedFunctionParameter(builder: *Builder, loc: offsets.Loc) error{OutO
+ }
+ 
+ fn handleUnusedVariableOrConstant(builder: *Builder, loc: offsets.Loc) error{OutOfMemory}!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (!builder.wantKind(.@"source.fixAll") and !builder.wantKind(.quickfix)) return;
+ 
+@@ -436,8 +419,6 @@ fn handleUnusedCapture(
+     loc: offsets.Loc,
+     remove_capture_actions: *std.AutoHashMapUnmanaged(types.Range, void),
+ ) error{OutOfMemory}!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (!builder.wantKind(.@"source.fixAll") and !builder.wantKind(.quickfix)) return;
+ 
+@@ -529,8 +510,6 @@ fn handleUnusedCapture(
+ }
+ 
+ fn handlePointlessDiscard(builder: *Builder, loc: offsets.Loc) error{OutOfMemory}!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (!builder.wantKind(.@"source.fixAll") and !builder.wantKind(.quickfix)) return;
+ 
+@@ -553,8 +532,6 @@ fn handlePointlessDiscard(builder: *Builder, loc: offsets.Loc) error{OutOfMemory
+ }
+ 
+ fn handleVariableNeverMutated(builder: *Builder, loc: offsets.Loc) error{OutOfMemory}!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (!builder.wantKind(.quickfix)) return;
+ 
+@@ -605,8 +582,6 @@ fn analyzeImportPlacement(tree: *const Ast, imports: []const ImportDecl) ImportP
+ }
+ 
+ fn handleUnorganizedImport(builder: *Builder) error{OutOfMemory}!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (!builder.wantKind(.@"source.organizeImports")) return;
+ 
+diff --git a/src/features/completions.zig b/src/features/completions.zig
+index 09b6a57..5a815e8 100644
+--- a/src/features/completions.zig
++++ b/src/features/completions.zig
+@@ -10,7 +10,6 @@ const types = @import("lsp").types;
+ const Analyser = @import("../analysis.zig");
+ const ast = @import("../ast.zig");
+ const offsets = @import("../offsets.zig");
+-const tracy = @import("tracy");
+ const Uri = @import("../Uri.zig");
+ const DocumentScope = @import("../DocumentScope.zig");
+ const analyser_completions = @import("../analyser/completions.zig");
+@@ -101,8 +100,6 @@ pub const Completions = struct {
+ };
+ 
+ fn typeToCompletion(builder: *Builder, ty: Analyser.Type) Analyser.Error!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     try builder.completions.ensureUnusedCapacity(builder.arena, 2);
+ 
+@@ -496,8 +493,6 @@ fn labelDeclToCompletion(builder: *Builder, decl_handle: Analyser.DeclWithHandle
+ }
+ 
+ fn completeLabel(builder: *Builder) error{OutOfMemory}!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     try Analyser.iterateLabels(builder.orig_handle, builder.source_index, labelDeclToCompletion, builder);
+ }
+@@ -632,8 +627,6 @@ fn prepareFunctionCompletion(builder: *Builder) PrepareFunctionCompletionResult
+ }
+ 
+ fn completeBuiltin(builder: *Builder) error{OutOfMemory}!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const config = &builder.server.config_manager.config;
+     const use_placeholders = builder.use_snippets and config.enable_argument_placeholders;
+@@ -691,8 +684,6 @@ fn completeBuiltin(builder: *Builder) error{OutOfMemory}!void {
+ }
+ 
+ fn completeGlobal(builder: *Builder) Analyser.Error!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     var decls: std.ArrayList(Analyser.DeclWithHandle) = .empty;
+     try builder.analyser.collectAllSymbolsAtSourceIndex(builder.orig_handle, builder.source_index, &decls);
+@@ -703,8 +694,6 @@ fn completeGlobal(builder: *Builder) Analyser.Error!void {
+ }
+ 
+ fn completeFieldAccess(builder: *Builder, loc: offsets.Loc) Analyser.Error!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const ty = try builder.analyser.getFieldAccessType(builder.orig_handle, builder.source_index, loc) orelse return;
+     try typeToCompletion(builder, ty);
+@@ -755,8 +744,6 @@ fn generateSortText(allocator: std.mem.Allocator, score: u4, label: []const u8)
+ }
+ 
+ fn collectUsedMembersSet(builder: *Builder, likely: EnumLiteralContext.Likely, dot_token_index: Ast.TokenIndex) error{OutOfMemory}!std.BufSet {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     switch (likely) {
+         .struct_field, .switch_case => {},
+@@ -812,8 +799,6 @@ fn collectUsedMembersSet(builder: *Builder, likely: EnumLiteralContext.Likely, d
+ }
+ 
+ fn completeDot(builder: *Builder, loc: offsets.Loc) Analyser.Error!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const tree = &builder.orig_handle.tree;
+ 
+@@ -830,8 +815,6 @@ fn completeDot(builder: *Builder, loc: offsets.Loc) Analyser.Error!void {
+ }
+ 
+ fn completeError(builder: *Builder, loc: offsets.Loc) Analyser.Error!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const tree = &builder.orig_handle.tree;
+ 
+@@ -1634,8 +1617,6 @@ fn collectContainerNodes(
+     handle: *DocumentStore.Handle,
+     dot_context: EnumLiteralContext,
+ ) Analyser.Error![]Analyser.Type {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const gpa = builder.analyser.gpa;
+ 
+diff --git a/src/features/diagnostics.zig b/src/features/diagnostics.zig
+index 58aac91..386dddc 100644
+--- a/src/features/diagnostics.zig
++++ b/src/features/diagnostics.zig
+@@ -14,7 +14,6 @@ const ast = @import("../ast.zig");
+ const offsets = @import("../offsets.zig");
+ const Uri = @import("../Uri.zig");
+ const code_actions = @import("code_actions.zig");
+-const tracy = @import("tracy");
+ const DiagnosticsCollection = @import("../DiagnosticsCollection.zig");
+ 
+ const Zir = std.zig.Zir;
+@@ -23,14 +22,10 @@ pub fn generateDiagnostics(
+     server: *Server,
+     handle: *DocumentStore.Handle,
+ ) Analyser.Error!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const config = &server.config_manager.config;
+ 
+     if (handle.tree.errors.len == 0) {
+-        const tracy_zone2 = tracy.traceNamed(@src(), "ast-check");
+-        defer tracy_zone2.end();
+ 
+         var error_bundle = try getAstCheckDiagnostics(server, handle);
+         errdefer error_bundle.deinit(server.allocator);
+@@ -93,8 +88,6 @@ pub fn generateDiagnostics(
+ }
+ 
+ fn collectParseDiagnostics(tree: *const Ast, eb: *std.zig.ErrorBundle.Wip) error{OutOfMemory}!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (tree.errors.len == 0) return;
+ 
+@@ -156,8 +149,6 @@ fn collectWarnStyleDiagnostics(
+     diagnostics: *std.ArrayList(types.Diagnostic),
+     offset_encoding: offsets.Encoding,
+ ) error{OutOfMemory}!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     for (0..tree.nodes.len) |i| {
+         const node: Ast.Node.Index = @enumFromInt(i);
+@@ -249,8 +240,6 @@ fn collectGlobalVarDiagnostics(
+     diagnostics: *std.ArrayList(types.Diagnostic),
+     offset_encoding: offsets.Encoding,
+ ) error{OutOfMemory}!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     for (tree.rootDecls()) |decl| {
+         const decl_tag = tree.nodeTag(decl);
+@@ -280,8 +269,6 @@ fn collectGlobalVarDiagnostics(
+ 
+ /// caller owns the returned ErrorBundle
+ pub fn getAstCheckDiagnostics(server: *Server, handle: *DocumentStore.Handle) error{ Canceled, OutOfMemory }!std.zig.ErrorBundle {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     std.debug.assert(handle.tree.errors.len == 0);
+     const config = &server.config_manager.config;
+@@ -337,8 +324,6 @@ fn getErrorBundleFromAstCheck(
+     zig_exe_path: []const u8,
+     source: [:0]const u8,
+ ) !std.zig.ErrorBundle {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     comptime std.debug.assert(std.process.can_spawn);
+ 
+diff --git a/src/features/document_symbol.zig b/src/features/document_symbol.zig
+index b0863ec..9b308ea 100644
+--- a/src/features/document_symbol.zig
++++ b/src/features/document_symbol.zig
+@@ -7,7 +7,6 @@ const types = @import("lsp").types;
+ const offsets = @import("../offsets.zig");
+ const ast = @import("../ast.zig");
+ const analysis = @import("../analysis.zig");
+-const tracy = @import("tracy");
+ 
+ const Symbol = struct {
+     name_token: Ast.TokenIndex,
+@@ -242,8 +241,6 @@ fn convertSymbols(
+     total_symbol_count: usize,
+     encoding: offsets.Encoding,
+ ) error{OutOfMemory}![]types.DocumentSymbol {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     var symbol_buffer: std.ArrayList(types.DocumentSymbol) = .empty;
+     try symbol_buffer.ensureTotalCapacityPrecise(arena, total_symbol_count);
+diff --git a/src/features/folding_range.zig b/src/features/folding_range.zig
+index e16681a..8f7ccba 100644
+--- a/src/features/folding_range.zig
++++ b/src/features/folding_range.zig
+@@ -6,7 +6,6 @@ const Ast = std.zig.Ast;
+ const ast = @import("../ast.zig");
+ const types = @import("lsp").types;
+ const offsets = @import("../offsets.zig");
+-const tracy = @import("tracy");
+ 
+ const FoldingRange = struct {
+     loc: offsets.Loc,
+@@ -110,8 +109,6 @@ const Builder = struct {
+     }
+ 
+     fn getRanges(builder: Builder) error{OutOfMemory}![]types.FoldingRange {
+-        const tracy_zone = tracy.trace(@src());
+-        defer tracy_zone.end();
+ 
+         const result_ranges = try builder.allocator.alloc(types.Range, builder.locations.items.len);
+         errdefer builder.allocator.free(result_ranges);
+diff --git a/src/features/goto.zig b/src/features/goto.zig
+index 953aa59..3d66186 100644
+--- a/src/features/goto.zig
++++ b/src/features/goto.zig
+@@ -12,7 +12,6 @@ const lsp = @import("lsp");
+ const types = lsp.types;
+ const offsets = @import("../offsets.zig");
+ const Uri = @import("../Uri.zig");
+-const tracy = @import("tracy");
+ 
+ const Analyser = @import("../analysis.zig");
+ const DocumentStore = @import("../DocumentStore.zig");
+@@ -30,8 +29,6 @@ fn gotoDefinitionSymbol(
+     kind: GotoKind,
+     offset_encoding: offsets.Encoding,
+ ) Analyser.Error!?types.Definition.Link {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const token_handle = switch (kind) {
+         .declaration => try decl_handle.definitionToken(analyser, false),
+@@ -76,8 +73,6 @@ fn gotoDefinitionLabel(
+     kind: GotoKind,
+     offset_encoding: offsets.Encoding,
+ ) Analyser.Error!?types.Definition.Link {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const name_loc = offsets.identifierLocFromIndex(&handle.tree, pos_index) orelse return null;
+     const name = offsets.locToSlice(handle.tree.source, name_loc);
+@@ -92,8 +87,6 @@ fn gotoDefinitionGlobal(
+     kind: GotoKind,
+     offset_encoding: offsets.Encoding,
+ ) Analyser.Error!?types.Definition.Link {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const name_token, const name_loc = offsets.identifierTokenAndLocFromIndex(&handle.tree, pos_index) orelse return null;
+     const name = offsets.locToSlice(handle.tree.source, name_loc);
+@@ -115,8 +108,6 @@ fn gotoDefinitionStructInit(
+     kind: GotoKind,
+     offset_encoding: offsets.Encoding,
+ ) Analyser.Error!?types.Definition.Link {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (kind == .declaration) return null;
+ 
+@@ -142,8 +133,6 @@ fn gotoDefinitionEnumLiteral(
+     kind: GotoKind,
+     offset_encoding: offsets.Encoding,
+ ) Analyser.Error!?types.Definition.Link {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const name_token, const name_loc = offsets.identifierTokenAndLocFromIndex(&handle.tree, source_index) orelse {
+         return gotoDefinitionStructInit(analyser, handle, source_index, kind, offset_encoding);
+@@ -159,8 +148,6 @@ fn gotoDefinitionBuiltin(
+     loc: offsets.Loc,
+     offset_encoding: offsets.Encoding,
+ ) error{OutOfMemory}!?types.Definition.Link {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const tree = &handle.tree;
+     const name_loc = offsets.tokenIndexToLoc(tree.source, loc.start);
+@@ -213,8 +200,6 @@ fn gotoDefinitionFieldAccess(
+     kind: GotoKind,
+     offset_encoding: offsets.Encoding,
+ ) Analyser.Error!?[]const types.Definition.Link {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const name_token, const name_loc = offsets.identifierTokenAndLocFromIndex(&handle.tree, source_index) orelse return null;
+     const name = offsets.locToSlice(handle.tree.source, name_loc);
+@@ -240,8 +225,6 @@ fn gotoDefinitionString(
+     handle: *DocumentStore.Handle,
+     offset_encoding: offsets.Encoding,
+ ) Analyser.Error!?[]const types.Definition.Link {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const io = document_store.io;
+ 
+diff --git a/src/features/hover.zig b/src/features/hover.zig
+index 19f5126..ae3bd95 100644
+--- a/src/features/hover.zig
++++ b/src/features/hover.zig
+@@ -6,7 +6,6 @@ const Ast = std.zig.Ast;
+ const ast = @import("../ast.zig");
+ const types = @import("lsp").types;
+ const offsets = @import("../offsets.zig");
+-const tracy = @import("tracy");
+ 
+ const Analyser = @import("../analysis.zig");
+ const DocumentStore = @import("../DocumentStore.zig");
+@@ -19,8 +18,6 @@ fn hoverSymbol(
+     param_decl_handle: Analyser.DeclWithHandle,
+     markup_kind: types.MarkupKind,
+ ) Analyser.Error!?[]const u8 {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     var doc_strings: std.ArrayList([]const u8) = .empty;
+ 
+@@ -192,8 +189,6 @@ fn hoverDefinitionLabel(
+     markup_kind: types.MarkupKind,
+     offset_encoding: offsets.Encoding,
+ ) Analyser.Error!?types.Hover {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const name = offsets.locToSlice(handle.tree.source, loc);
+     const decl = (try Analyser.lookupLabel(handle, name, pos_index)) orelse return null;
+@@ -219,8 +214,6 @@ fn hoverDefinitionBuiltin(
+     offset_encoding: offsets.Encoding,
+ ) error{OutOfMemory}!?types.Hover {
+     _ = analyser;
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const name = offsets.locToSlice(handle.tree.source, name_loc);
+ 
+@@ -297,8 +290,6 @@ fn hoverDefinitionGlobal(
+     markup_kind: types.MarkupKind,
+     offset_encoding: offsets.Encoding,
+ ) Analyser.Error!?types.Hover {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const name_token, const name_loc = offsets.identifierTokenAndLocFromIndex(&handle.tree, pos_index) orelse return null;
+     const name = offsets.locToSlice(handle.tree.source, name_loc);
+@@ -334,8 +325,6 @@ fn hoverDefinitionStructInit(
+     markup_kind: types.MarkupKind,
+     offset_encoding: offsets.Encoding,
+ ) Analyser.Error!?types.Hover {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const token = offsets.sourceIndexToTokenIndex(&handle.tree, source_index).pickPreferred(&.{.period}, &handle.tree) orelse return null;
+     if (token + 1 >= handle.tree.tokens.len) return null;
+@@ -373,8 +362,6 @@ fn hoverDefinitionEnumLiteral(
+     markup_kind: types.MarkupKind,
+     offset_encoding: offsets.Encoding,
+ ) Analyser.Error!?types.Hover {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const name_token, const name_loc = offsets.identifierTokenAndLocFromIndex(&handle.tree, source_index) orelse {
+         return try hoverDefinitionStructInit(analyser, arena, handle, source_index, markup_kind, offset_encoding);
+@@ -402,8 +389,6 @@ fn hoverDefinitionFieldAccess(
+     markup_kind: types.MarkupKind,
+     offset_encoding: offsets.Encoding,
+ ) Analyser.Error!?types.Hover {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     var decls: std.ArrayList(Analyser.DeclWithHandle) = .empty;
+     var tys: std.ArrayList(Analyser.Type) = .empty;
+@@ -491,8 +476,6 @@ fn hoverDefinitionNumberLiteral(
+     markup_kind: types.MarkupKind,
+     offset_encoding: offsets.Encoding,
+ ) error{OutOfMemory}!?types.Hover {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const tree = &handle.tree;
+     const token_index = offsets.sourceIndexToTokenIndex(tree, source_index).pickPreferred(&.{ .number_literal, .char_literal }, tree) orelse return null;
+diff --git a/src/features/inlay_hints.zig b/src/features/inlay_hints.zig
+index 9ffef22..5edae69 100644
+--- a/src/features/inlay_hints.zig
++++ b/src/features/inlay_hints.zig
+@@ -8,7 +8,6 @@ const DocumentStore = @import("../DocumentStore.zig");
+ const Analyser = @import("../analysis.zig");
+ const types = @import("lsp").types;
+ const offsets = @import("../offsets.zig");
+-const tracy = @import("tracy");
+ const ast = @import("../ast.zig");
+ const Config = @import("../Config.zig");
+ 
+@@ -240,8 +239,6 @@ fn writeCallHint(
+     /// The function call.
+     call: Ast.full.Call,
+ ) Analyser.Error!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const handle = builder.handle;
+ 
+@@ -294,8 +291,6 @@ fn writeCallHint(
+ 
+ /// takes parameter nodes from the ast and function parameter names from `Builtin.parameters` and writes parameter hints into `builder.hints`
+ fn writeBuiltinHint(builder: *Builder, parameters: []const Ast.Node.Index, params: []const data.Builtin.Parameter) error{OutOfMemory}!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const handle = builder.handle;
+     const tree = &handle.tree;
+@@ -373,8 +368,6 @@ fn inferAppendTypeStr(builder: *Builder, token: Ast.TokenIndex) Analyser.Error!v
+ }
+ 
+ fn writeForCaptureHint(builder: *Builder, for_node: Ast.Node.Index) Analyser.Error!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const tree = &builder.handle.tree;
+     const full_for = ast.fullFor(tree, for_node).?;
+@@ -393,8 +386,6 @@ fn writeForCaptureHint(builder: *Builder, for_node: Ast.Node.Index) Analyser.Err
+ 
+ /// takes a Ast.full.Call (a function call), analysis its function expression, finds its declaration and writes parameter hints into `builder.hints`
+ fn writeCallNodeHint(builder: *Builder, call: Ast.full.Call) Analyser.Error!void {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     if (call.ast.params.len == 0) return;
+     if (builder.config.inlay_hints_exclude_single_argument and call.ast.params.len == 1) return;
+diff --git a/src/features/references.zig b/src/features/references.zig
+index 7e59ac8..4e072ab 100644
+--- a/src/features/references.zig
++++ b/src/features/references.zig
+@@ -11,7 +11,6 @@ const types = lsp.types;
+ const Uri = @import("../Uri.zig");
+ const offsets = @import("../offsets.zig");
+ const ast = @import("../ast.zig");
+-const tracy = @import("tracy");
+ 
+ fn labelReferences(
+     allocator: std.mem.Allocator,
+@@ -20,8 +19,6 @@ fn labelReferences(
+     encoding: offsets.Encoding,
+     include_decl: bool,
+ ) error{OutOfMemory}!std.ArrayList(types.Location) {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const tree = &handle.tree;
+ 
+@@ -85,8 +82,6 @@ const Builder = struct {
+     }
+ 
+     fn collectReferences(self: *Builder, handle: *DocumentStore.Handle, node: Ast.Node.Index) Analyser.Error!void {
+-        const tracy_zone = tracy.trace(@src());
+-        defer tracy_zone.end();
+ 
+         const arena = self.analyser.arena;
+         try referenceNode(self, handle, node);
+@@ -254,8 +249,6 @@ fn symbolReferences(
+     /// The file on which the request was initiated.
+     current_handle: *DocumentStore.Handle,
+ ) Analyser.Error!std.ArrayList(types.Location) {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     std.debug.assert(target_symbol.decl != .label); // use `labelReferences` instead
+ 
+@@ -555,8 +548,6 @@ const CallBuilder = struct {
+     }
+ 
+     fn collectReferences(self: *CallBuilder, handle: *DocumentStore.Handle, node: Ast.Node.Index) Analyser.Error!void {
+-        const tracy_zone = tracy.trace(@src());
+-        defer tracy_zone.end();
+ 
+         const arena = self.analyser.arena;
+         var walker: ast.Walker = try .init(arena, &handle.tree, node);
+@@ -623,8 +614,6 @@ pub fn callsiteReferences(
+     /// search other files for references
+     workspace: bool,
+ ) Analyser.Error!std.ArrayList(Analyser.NodeWithHandle) {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     std.debug.assert(decl_handle.decl == .ast_node);
+ 
+@@ -681,8 +670,6 @@ pub const GeneralReferencesResponse = union {
+ };
+ 
+ pub fn referencesHandler(server: *Server, arena: std.mem.Allocator, request: GeneralReferencesRequest) Server.Error!?GeneralReferencesResponse {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const uri = Uri.parse(arena, request.uri()) catch |err| switch (err) {
+         error.OutOfMemory => return error.OutOfMemory,
+diff --git a/src/translate_c.zig b/src/translate_c.zig
+index a4f8fd7..f8a2d09 100644
+--- a/src/translate_c.zig
++++ b/src/translate_c.zig
+@@ -4,7 +4,6 @@ const std = @import("std");
+ const zig_builtin = @import("builtin");
+ const DocumentStore = @import("DocumentStore.zig");
+ const ast = @import("ast.zig");
+-const tracy = @import("tracy");
+ const Ast = std.zig.Ast;
+ const Uri = @import("Uri.zig");
+ const log = std.log.scoped(.translate_c);
+@@ -29,8 +28,6 @@ const InMessage = std.zig.Server.Message;
+ /// #include "GLFW/glfw3.h"
+ /// ```
+ pub fn convertCInclude(allocator: std.mem.Allocator, tree: *const Ast, node: Ast.Node.Index) error{ OutOfMemory, Unsupported }![]const u8 {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     std.debug.assert(ast.isBuiltinCall(tree, node));
+     std.debug.assert(std.mem.eql(u8, tree.tokenSlice(tree.nodeMainToken(node)), "@cImport"));
+@@ -114,8 +111,6 @@ pub fn translate(
+     c_macros: []const []const u8,
+     source: []const u8,
+ ) !?Result {
+-    const tracy_zone = tracy.trace(@src());
+-    defer tracy_zone.end();
+ 
+     const zig_exe_path = config.zig_exe_path.?;
+     const zig_lib_dir = config.zig_lib_dir.?;
