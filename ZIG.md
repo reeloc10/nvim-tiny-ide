@@ -230,3 +230,55 @@ bwrap \
   /zig_output/test_bin_paranoid
 #Hello from isolated sysroot!
 ```
+
+1. Pedantic zig example
+Some details:
+- Overflow & Underflow Traps: Arithmetic operations (+, -, *) automatically panic and dump a stack trace on overflow rather than wrapping silently.
+- Bounds & Slice Checks: Any out-of-bounds array access or invalid slice indexing immediately triggers a hard panic.
+- Unreachable & Safety Traps: unreachable statements insert explicit trap instructions (ud2 on x86) so undefined behavior halts execution instantly.
+- Frame Pointer Retention (-fno-omit-frame-pointer): Ensures pristine stack unwinding for post-mortem analysis or perf/gdb tracking inside the sandbox.
+- Deep Reference Tracing (-freference-trace=10): Forces the compiler to output comprehensive instantiation and reference chains if any type error or safety violation surfaces.
+```bash
+bwrap \
+  --unshare-all \
+  --dev /dev \
+  --proc /proc \
+  --tmpfs /tmp \
+  --tmpfs /cache \
+  --ro-bind /var/tmp/isolation/sysroot /sysroot \
+  --bind /var/tmp/isolation/packages/zig_output /zig_output \
+  --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
+  --ro-bind /usr/lib64 /usr/lib64 \
+  --ro-bind /lib64 /lib64 \
+  --clearenv \
+  --setenv PATH /sysroot/usr/bin \
+  --setenv LD_LIBRARY_PATH /sysroot/usr/lib64:/sysroot/usr/lib64/llvm21/lib64 \
+  --setenv HOME /cache \
+  --setenv XDG_CACHE_HOME /cache \
+  /sysroot/usr/bin/zig build-exe \
+    -target x86_64-linux-gnu \
+    --sysroot /sysroot \
+    -O Debug \
+    -fno-omit-frame-pointer \
+    -freference-trace=10 \
+    /origin/sysroot_main.zig \
+    --cache-dir /cache \
+    --global-cache-dir /cache \
+    -femit-bin=/zig_output/test_bin_zig_ultra_paranoid
+
+bwrap \
+  --unshare-all \
+  --dev /dev \
+  --proc /proc \
+  --tmpfs /tmp \
+  --ro-bind /var/tmp/isolation/sysroot /sysroot \
+  --ro-bind /var/tmp/isolation/packages/zig_output /zig_output \
+  --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
+  --ro-bind /usr/lib64 /usr/lib64 \
+  --ro-bind /lib64 /lib64 \
+  --clearenv \
+  --setenv PATH /sysroot/usr/bin \
+  --setenv LD_LIBRARY_PATH /sysroot/usr/lib64:/sysroot/usr/lib64/llvm21/lib64 \
+  /zig_output/test_bin_zig_ultra_paranoid
+#Hello from isolated sysroot (Zig)!
+```
