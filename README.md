@@ -220,7 +220,8 @@ Set **Custom Command** to:
 /usr/bin/zsh --no-rcs
 ```
 
-Retrieve the non-default profile ID:
+> [!NOTE]
+> Locating zsh profile uuid
 
 ```bash
 dconf dump /org/gnome/Ptyxis/
@@ -252,12 +253,7 @@ echo -n "source /dev/shm/clones/nvim-tiny-ide/zshrc.example" | wl-copy && ptyxis
 - Invoke additional tabs from the invoker tab, pasting `source <zshrc file>` into each tab as it opens:
 
 ```zsh
-echo -n "source /dev/shm/clones/nvim-tiny-ide/zshrc.example" | wl-copy && ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID> --title "System"
-echo -n "source /dev/shm/clones/nvim-tiny-ide/zshrc.example" | wl-copy && ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID> --title "Fedora Setup"
-echo -n "source /dev/shm/clones/nvim-tiny-ide/zshrc.example" | wl-copy && ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID> --title "Neovim IDE"
-echo -n "source /dev/shm/clones/nvim-tiny-ide/zshrc.example" | wl-copy && ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID> --title "Urllib Inspector"
-echo -n "source /dev/shm/clones/nvim-tiny-ide/zshrc.example" | wl-copy && ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID> --title "Package Queries"
-echo -n "source /dev/shm/clones/nvim-tiny-ide/zshrc.example" | wl-copy && ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID> --title "Ephemeral Sysroot"
+echo -n "source /dev/shm/clones/nvim-tiny-ide/zshrc.example" | wl-copy && for F in "System" "Fedora Setup" "Neovim IDE" "Urllib Inspector" "Package Queries" "Ephemeral Sysroot" ; do echo $F ; ptyxis -d /dev/shm/ --tab-with-profile=<zsh profile UUID> --title "$F" ; done
 ```
 
 ##### Ptyxis Custom Command with No New Profile
