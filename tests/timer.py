@@ -1,6 +1,7 @@
 # File: timer.py
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 reeloc10
+"""CLI countdown timer and stopwatch utility."""
 
 import argparse
 import math
@@ -16,6 +17,7 @@ CYAN = "\033[36m"
 
 
 def format_duration(seconds):
+    """Format a duration in seconds as MM:SS or HH:MM:SS."""
     total_seconds = max(0, int(seconds))
     hours, remainder = divmod(total_seconds, 3600)
     minutes, seconds = divmod(remainder, 60)
@@ -26,6 +28,7 @@ def format_duration(seconds):
 
 
 def show_time(label, seconds, color):
+    """Render a colored single-line timer or stopwatch update to stdout."""
     sys.stdout.write(
         f"\r{color}{label}: {format_duration(seconds)}{RESET}"
     )
@@ -33,6 +36,7 @@ def show_time(label, seconds, color):
 
 
 def run_timer(duration):
+    """Count down from duration seconds until zero."""
     deadline = time.monotonic() + duration
 
     while True:
@@ -59,6 +63,7 @@ def run_timer(duration):
 
 
 def run_stopwatch():
+    """Count elapsed time upward until interrupted with Ctrl-C."""
     start = time.monotonic()
 
     try:
@@ -73,6 +78,7 @@ def run_stopwatch():
 
 
 def positive_seconds(value):
+    """Parse and validate a positive finite number of seconds."""
     try:
         seconds = float(value)
     except ValueError as exc:
@@ -84,6 +90,7 @@ def positive_seconds(value):
 
 
 def main():
+    """Parse CLI arguments and run timer or stopwatch mode."""
     parser = argparse.ArgumentParser(
         description="Run a colored countdown timer or stopwatch."
     )

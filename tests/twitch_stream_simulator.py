@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 reeloc10
+"""Simulate stream telemetry events over stdout."""
 
-import time
 import sys
+import time
+
 
 def stream_telemetry_loop():
+    """Emit mock stream telemetry events at fixed intervals."""
     print("\033[32m[twitch_debugger] Initializing stream telemetry monitor...\033[0m")
     time.sleep(0.5)
 
@@ -23,6 +26,7 @@ def stream_telemetry_loop():
         time.sleep(0.8)
 
     print("\033[32m[twitch_debugger] Telemetry cycle complete. Ready for live debugging.\033[0m")
+
 
 if __name__ == "__main__":
     stream_telemetry_loop()

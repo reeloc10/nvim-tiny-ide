@@ -7,9 +7,6 @@ Open this file with:
     nvim -u init.lua tests/autocomplete_demo.py
 """
 
-import os
-import sys
-
 
 class StreamTelemetry:
     """Tracks active stream metrics and viewer telemetry."""
@@ -19,10 +16,14 @@ class StreamTelemetry:
         self.fps = fps
         self._active_connections = 0
 
-    def register_viewer(self, username: str, arg2: str = "ads") -> None:
+    def register_viewer(self, username: str, _arg2: str = "ads") -> None:
         """Register a new viewer connection."""
         self._active_connections += 1
         print(f"[{self.broadcaster}] Viewer joined: {username}")
+
+    def active_count(self) -> int:
+        """Return the current number of active viewer connections."""
+        return self._active_connections
 
 
 def calculate_bitrate(resolution: str, fps: int) -> int:
@@ -33,6 +34,7 @@ def calculate_bitrate(resolution: str, fps: int) -> int:
 
 
 def main() -> None:
+    """Exercise completion, signature help, and reference lookup targets."""
     # 1. Test autocompletion & signature help:
     # Type 'telemetry = StreamTelemetry(' and check parameter hints (<C-h>)
     telemetry = StreamTelemetry("reeloc10", fps=30)
@@ -40,11 +42,8 @@ def main() -> None:
     # 2. Test method autocompletion:
     # Type 'telemetry.' and observe native completion popup
     telemetry.register_viewer("viewer_one")
-    if True:
+    if telemetry.active_count() > 0:
         pass
-    if False:
-        pass
-
 
     # 3. Test function call completion:
     # Type 'calc' and let completion suggest calculate_bitrate
