@@ -1,6 +1,7 @@
-# File: zls-json-text.py
+# File: zls-json-test.py
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 reeloc10
+"""Emit LSP-framed JSON-RPC initialize and initialized messages to stdout."""
 
 import json
 import sys
@@ -23,6 +24,7 @@ initialized_payload = json.dumps({
 messages = [init_payload, initialized_payload]
 
 for msg in messages:
-    framed = f"Content-Length: {len(msg)}\r\n\r\n{msg}"
-    sys.stdout.buffer.write(framed.encode("utf-8"))
+    payload_bytes = msg.encode("utf-8")
+    header = f"Content-Length: {len(payload_bytes)}\r\n\r\n".encode()
+    sys.stdout.buffer.write(header + payload_bytes)
     sys.stdout.buffer.flush()
