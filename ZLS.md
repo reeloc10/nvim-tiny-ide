@@ -12,7 +12,7 @@
 ## 1. Package Availability & Ecosystem Trust
 
 > [!WARNING]
-> `[https://github.com/zigtools/zls.git](https://github.com/zigtools/zls.git)` is excluded from Fedora 45 and updates repositories.
+> `https://github.com/zigtools/zls.git` is excluded from Fedora 45 and updates repositories.
 
 ### Fedora Packaging Status
 Attempting to query system repositories (`dnf search zls` or `dnf search zigtool`) returns no matches. Similar to the core Zig compiler, ZLS is unbundled from official Fedora distribution RPMs, necessitating direct source compilation to lock the exact minor version (`0.16.0`), and an isolated environment is recommended.
@@ -70,7 +70,7 @@ bwrap \
 Create an empty output folder (and `/var/tmp/isolation/tmp` if binding `/tmp` for test runs):
 
 ```bash
-mkdir -p /var/tmp/isolation/packages/zls_output /var/tmp/isolation/tmp
+mkdir -p /var/tmp/isolation/output/zls_output /var/tmp/isolation/tmp
 ```
 
 Review files:
@@ -102,7 +102,7 @@ bwrap \
   --tmpfs /tmp \
   --tmpfs /cache \
   --ro-bind /var/tmp/isolation/sysroot /sysroot \
-  --bind /var/tmp/isolation/packages/zls_output /zls_output \
+  --bind /var/tmp/isolation/output/zls_output /zls_output \
   --ro-bind /var/tmp/isolation/zls_src /zls_src \
   --ro-bind /usr/lib64 /usr/lib64 \
   --ro-bind /lib64 /lib64 \
@@ -122,7 +122,7 @@ bwrap \
 Basic `zls` JSON-RPC check:
 
 ```bash
-python3 /dev/shm/clones/nvim-tiny-ide/zls-json-test.py | bwrap \
+python3 /dev/shm/clones/nvim-tiny-ide/zls_json_test.py | bwrap \
   --unshare-all \
   --dev /dev \
   --proc /proc \
@@ -130,7 +130,7 @@ python3 /dev/shm/clones/nvim-tiny-ide/zls-json-test.py | bwrap \
   --tmpfs /cache \
   --bind /var/tmp/isolation/zls_cache_output /zls_cache_output \
   --ro-bind /var/tmp/isolation/sysroot /sysroot \
-  --ro-bind /var/tmp/isolation/packages/zls_output /zls_output \
+  --ro-bind /var/tmp/isolation/output/zls_output /zls_output \
   --ro-bind /var/tmp/isolation/zls_src /zls_src \
   --ro-bind /usr/lib64 /usr/lib64 \
   --ro-bind /lib64 /lib64 \
@@ -166,9 +166,6 @@ Details:
 
 ## 4. Neovim LSP Configuration (`nvim-tiny-ide`)
 
-> [!WARNING]
-> TBD, untested yet
-
 Attach `zls` natively via Neovim's built-in LSP client without external plugin managers:
 
 ```lua
@@ -178,4 +175,31 @@ vim.lsp.config("zls", {
   root_markers = { "build.zig", ".git" },
 })
 vim.lsp.enable("zls")
+```
+
+Note that `root_markers` resolves upward from the opened file's directory (`/origin/nvim-tiny-ide`), so `build.zig` or `.git` should exist in the project tree containing the target `.zig` file.
+
+```bash
+bwrap \
+  --unshare-all \
+  --dev /dev \
+  --proc /proc \
+  --tmpfs /tmp \
+  --tmpfs /cache \
+  --ro-bind /dev/shm/clones /origin \
+  --ro-bind /var/tmp/isolation/sysroot /sysroot \
+  --bind /var/tmp/isolation/playgrounds/C/workspace /workspace \
+  --ro-bind /var/tmp/isolation/output/zls_output /zls_output \
+  --ro-bind /usr/lib64 /usr/lib64 \
+  --ro-bind /lib64 /lib64 \
+  --ro-bind /usr/bin /usr/bin \
+  --ro-bind /usr/share /usr/share \
+  --ro-bind /usr/lib/clang/23/include /usr/lib/clang/23/include \
+  --clearenv \
+  --setenv PATH /sysroot/usr/bin:/bin:/workspace:/usr/bin:/zls_output/bin \
+  --setenv LD_LIBRARY_PATH /sysroot/usr/lib64:/sysroot/usr/lib64/llvm21/lib64 \
+  --setenv HOME /cache \
+  --setenv XDG_CACHE_HOME /cache \
+  --chdir /workspace \
+nvim -u /origin/nvim-tiny-ide/init.lua /origin/nvim-tiny-ide/sysroot_main.zig
 ```
