@@ -67,6 +67,19 @@ vim.lsp.config("clangd", {
 })
 vim.lsp.enable("clangd")
 
+vim.lsp.config("zls", {
+  cmd = { "zls" },
+  filetypes = { "zig" },
+  root_markers = { "build.zig", ".git" },
+  settings = {
+    zls = {
+      enable_build_on_save = true,
+      build_on_save_step = "check",
+    },
+  },
+})
+vim.lsp.enable("zls")
+
 -- Remember and restore last cursor position on file open
 vim.api.nvim_create_autocmd("BufReadPost", {
   callback = function()
