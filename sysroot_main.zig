@@ -6,4 +6,5 @@ const std = @import("std");
 
 pub fn main() void {
     std.debug.print("Hello from isolated sysroot (Zig)!\n", .{});
+    // const bad: u32 = "not a number";
 }
