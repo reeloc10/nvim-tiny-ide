@@ -2,6 +2,12 @@
 
 local M = {}
 
+local function msg(text)
+  vim.schedule(function()
+    vim.api.nvim_echo({ { '[git_status] ' .. tostring(text), 'None' } }, false, {})
+  end)
+end
+
 -- 1. Highlight groups for Git and statusline elements
 vim.api.nvim_set_hl(0, 'GitBranchClean', { fg = '#98c379', bg = '#282c34', bold = true })
 vim.api.nvim_set_hl(0, 'GitBranchModified', { fg = '#e5c07b', bg = '#282c34', bold = true })
@@ -33,29 +39,64 @@ local function get_current_mode()
     ['r?']     = 'CONFIRM',
     ['!']      = 'SHELL',
     ['t']      = 'TERMINAL',
-    ['nt']      = 'TERMINAL-NORMAL',
+    ['nt']     = 'TERMINAL-NORMAL',
   }
   local current_mode = vim.api.nvim_get_mode().mode
-  return modes[current_mode] or 'UNKNOWN'
+  return modes[current_mode] or ('UNKNOWN:' .. tostring(current_mode))
 end
 
--- State storage and throttle tracking
 local git_component = ""
 local last_check = 0
+local not_repo_failures = 0
+
+local function should_log_not_repo()
+  not_repo_failures = not_repo_failures + 1
+  return ((not_repo_failures - 1) % 40 == 0)
+end
+
+local function apply_statusline()
+  local mode_str = "%#StatusMode# " .. get_current_mode() .. " %#StatusLine#"
+  vim.opt.statusline = mode_str .. " %f %r " .. git_component .. " %m %= %l,%c%V %P"
+end
+
+local function set_git_component(component)
+  git_component = component or ''
+  vim.schedule(function()
+    apply_statusline()
+    vim.cmd.redrawstatus()
+  end)
+end
 
 local function refresh_git_status()
   local now = vim.uv.now()
-  if now - last_check < 500 then return end -- throttle updates to 500ms
+  if now - last_check < 500 then
+    return
+  end
   last_check = now
 
-  -- Run asynchronous non-blocking git commands
-  vim.system({ 'git', 'branch', '--show-current' }, { text = true }, function(branch_proc)
-    if branch_proc.code ~= 0 then return end
-    local branch = (branch_proc.stdout or ''):gsub('%s+', '')
+  -- Immediate baseline update (mode + buffer info) before async git finishes
+  set_git_component(git_component)
 
+  vim.system({ 'git', 'branch', '--show-current' }, { text = true }, function(branch_proc)
+    if branch_proc.code ~= 0 then
+      if should_log_not_repo() then
+        msg(string.format(
+          'git branch code=%s (#%d) err=%s',
+          tostring(branch_proc.code),
+          not_repo_failures,
+          vim.trim(branch_proc.stderr or '')
+        ))
+      end
+      set_git_component('')
+      return
+    end
+
+    -- Reset failure counter once inside a valid git repo
+    not_repo_failures = 0
+
+    local branch = (branch_proc.stdout or ''):gsub('%s+', '')
     if branch == '' then
-      git_component = ''
-      vim.schedule(function() vim.cmd.redrawstatus() end)
+      set_git_component('')
       return
     end
 
@@ -64,23 +105,16 @@ local function refresh_git_status()
 
       vim.system({ 'git', 'status', '--porcelain' }, { text = true }, function(status_proc)
         local is_dirty = status_proc.code == 0 and (status_proc.stdout or '') ~= ''
-
         local branch_hl = is_dirty and 'GitBranchModified' or 'GitBranchClean'
         local suffix = is_dirty and '*' or '·'
 
-        git_component = string.format(
+        set_git_component(string.format(
           "%%#%s#[%s%s]%%#GitHash#[%s]%%#StatusLine#",
           branch_hl,
           branch,
           suffix,
           hash
-        )
-
-        -- Safely update statusline string on the main thread
-        vim.schedule(function()
-          local mode_str = "%#StatusMode# " .. get_current_mode() .. " %#StatusLine#"
-          vim.opt.statusline = mode_str .. " %f %r " .. git_component .. " %m %= %l,%c%V %P"
-        end)
+        ))
       end)
     end)
   end)
