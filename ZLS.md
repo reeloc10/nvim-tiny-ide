@@ -184,6 +184,9 @@ vim.lsp.enable("zls")
 > If `.zig` files show no diagnostics, run `:checkhealth vim.lsp` inside a `.zig` buffer to verify `zls` status.
 > Diagnostics update on write and may lag or fall out of sync with cursor/word positions during edits in an unsaved buffer.
 
+> [!TIP]
+> Inside `nvim`, use `:Vexplore` to open a directory view in a split without replacing your current buffer, `:ls` to list buffers, and `:buffer <n>` to switch buffers (`:q` closes the current window). To keep logs or cache files after `bwrap` exits, `--bind` a host directory for `XDG_STATE_HOME` / `XDG_CACHE_HOME` instead of relying solely on `tmpfs`.
+
 ```bash
 mkdir -p /var/tmp/isolation/playgrounds/zig
 cp -v build.zig sysroot_main.zig /var/tmp/isolation/playgrounds/zig
