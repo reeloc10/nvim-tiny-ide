@@ -177,9 +177,72 @@ vim.lsp.config("zls", {
 vim.lsp.enable("zls")
 ```
 
-Note that `root_markers` resolves upward from the opened file's directory (`/origin/nvim-tiny-ide`), so `build.zig` or `.git` should exist in the project tree containing the target `.zig` file.
+> [!NOTE]
+> `root_markers` resolves upward from the opened file's directory (`/build`), so `build.zig` or `.git` should exist in `/var/tmp/isolation/playgrounds/zig` alongside `sysroot_main.zig`.
+
+> [!TIP]
+> If `.zig` files show no diagnostics, run `:checkhealth vim.lsp` inside a `.zig` buffer to verify `zls` status.
+> Diagnostics update on write and may lag or fall out of sync with cursor/word positions during edits in an unsaved buffer.
 
 ```bash
+mkdir -p /var/tmp/isolation/playgrounds/zig
+cp -v build.zig sysroot_main.zig /var/tmp/isolation/playgrounds/zig
+
+# Log files live under $HOME/.local/state/nvim/ while running (tmpfs on /cache):
+# /cache/.local/state/nvim/lsp.log
+# /cache/.local/state/nvim/nvim.log
+
+bwrap \
+  --unshare-all \
+  --dev /dev \
+  --proc /proc \
+  --tmpfs /tmp \
+  --tmpfs /cache \
+  --ro-bind /var/tmp/isolation/sysroot /sysroot \
+  --bind /var/tmp/isolation/playgrounds/zig /build \
+  --ro-bind /usr/lib64 /usr/lib64 \
+  --ro-bind /lib64 /lib64 \
+  --clearenv \
+  --setenv PATH /sysroot/usr/bin \
+  --setenv LD_LIBRARY_PATH /sysroot/usr/lib64:/sysroot/usr/lib64/llvm21/lib64 \
+  --setenv HOME /cache \
+  --setenv XDG_CACHE_HOME /cache \
+  /sysroot/usr/bin/zig ast-check /build/sysroot_main.zig
+
+bwrap \
+  --unshare-all \
+  --dev /dev \
+  --proc /proc \
+  --tmpfs /tmp \
+  --tmpfs /cache \
+  --ro-bind /var/tmp/isolation/sysroot /sysroot \
+  --bind /var/tmp/isolation/playgrounds/zig /build \
+  --ro-bind /usr/lib64 /usr/lib64 \
+  --ro-bind /lib64 /lib64 \
+  --clearenv \
+  --setenv PATH /sysroot/usr/bin \
+  --setenv LD_LIBRARY_PATH /sysroot/usr/lib64:/sysroot/usr/lib64/llvm21/lib64 \
+  --setenv HOME /cache \
+  --setenv XDG_CACHE_HOME /cache \
+  /sysroot/usr/bin/zig build-exe -target x86_64-linux-gnu /build/sysroot_main.zig -femit-bin=/build/sysroot_main
+
+bwrap \
+  --unshare-all \
+  --dev /dev \
+  --proc /proc \
+  --tmpfs /tmp \
+  --tmpfs /cache \
+  --ro-bind /var/tmp/isolation/sysroot /sysroot \
+  --ro-bind /var/tmp/isolation/playgrounds/zig /build \
+  --ro-bind /usr/lib64 /usr/lib64 \
+  --ro-bind /lib64 /lib64 \
+  --clearenv \
+  --setenv PATH /sysroot/usr/bin \
+  --setenv LD_LIBRARY_PATH /sysroot/usr/lib64:/sysroot/usr/lib64/llvm21/lib64 \
+  --setenv HOME /cache \
+  --setenv XDG_CACHE_HOME /cache \
+  /build/sysroot_main
+
 bwrap \
   --unshare-all \
   --dev /dev \
@@ -188,18 +251,16 @@ bwrap \
   --tmpfs /cache \
   --ro-bind /dev/shm/clones /origin \
   --ro-bind /var/tmp/isolation/sysroot /sysroot \
-  --bind /var/tmp/isolation/playgrounds/C/workspace /workspace \
+  --bind /var/tmp/isolation/playgrounds/zig /build \
   --ro-bind /var/tmp/isolation/output/zls_output /zls_output \
   --ro-bind /usr/lib64 /usr/lib64 \
   --ro-bind /lib64 /lib64 \
   --ro-bind /usr/bin /usr/bin \
   --ro-bind /usr/share /usr/share \
-  --ro-bind /usr/lib/clang/23/include /usr/lib/clang/23/include \
   --clearenv \
-  --setenv PATH /sysroot/usr/bin:/bin:/workspace:/usr/bin:/zls_output/bin \
+  --setenv PATH /sysroot/usr/bin:/bin:/usr/bin:/zls_output/bin \
   --setenv LD_LIBRARY_PATH /sysroot/usr/lib64:/sysroot/usr/lib64/llvm21/lib64 \
   --setenv HOME /cache \
   --setenv XDG_CACHE_HOME /cache \
-  --chdir /workspace \
-nvim -u /origin/nvim-tiny-ide/init.lua /origin/nvim-tiny-ide/sysroot_main.zig
+  nvim -u /origin/nvim-tiny-ide/init.lua /build/sysroot_main.zig
 ```
