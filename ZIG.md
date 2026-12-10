@@ -82,7 +82,7 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
      --tmpfs /tmp \
      --tmpfs /cache \
      --ro-bind /var/tmp/isolation/sysroot /sysroot \
-     --bind /var/tmp/isolation/packages/zig_output /zig_output \
+     --bind /var/tmp/isolation/output/zig_output /zig_output \
      --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
      --ro-bind /usr/lib64 /usr/lib64 \
      --ro-bind /lib64 /lib64 \
@@ -109,7 +109,7 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
      --tmpfs /tmp \
      --tmpfs /cache \
      --ro-bind /var/tmp/isolation/sysroot /sysroot \
-     --ro-bind /var/tmp/isolation/packages/zig_output /zig_output \
+     --ro-bind /var/tmp/isolation/output/zig_output /zig_output \
      --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
      --ro-bind /usr/lib64 /usr/lib64 \
      --ro-bind /lib64 /lib64 \
@@ -127,7 +127,7 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
      --proc /proc \
      --tmpfs /tmp \
      --ro-bind /var/tmp/isolation/sysroot /sysroot \
-     --ro-bind /var/tmp/isolation/packages/zig_output /zig_output \
+     --ro-bind /var/tmp/isolation/output/zig_output /zig_output \
      --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
      --ro-bind /usr/lib64 /usr/lib64 \
      --ro-bind /lib64 /lib64 \
@@ -147,7 +147,7 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
      --tmpfs /tmp \
      --tmpfs /cache \
      --ro-bind /var/tmp/isolation/sysroot /sysroot \
-     --bind /var/tmp/isolation/packages/zig_output /zig_output \
+     --bind /var/tmp/isolation/output/zig_output /zig_output \
      --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
      --ro-bind /usr/lib64 /usr/lib64 \
      --ro-bind /lib64 /lib64 \
@@ -170,7 +170,7 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
      --proc /proc \
      --tmpfs /tmp \
      --ro-bind /var/tmp/isolation/sysroot /sysroot \
-     --ro-bind /var/tmp/isolation/packages/zig_output /zig_output \
+     --ro-bind /var/tmp/isolation/output/zig_output /zig_output \
      --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
      --ro-bind /usr/lib64 /usr/lib64 \
      --ro-bind /lib64 /lib64 \
@@ -182,8 +182,10 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
    ```
 
 4. Pedantic C example
+
 > [!NOTE]
-> If sanitizers throw a missing runtime library error (e.g., `libclang_rt.asan`), ensure `compiler-rt` (matching LLVM 21) is also extracted into your sysroot.
+> On Fedora 45 it was not required to install additional `compiler-rt` (matching LLVM 21) to sysroot for sanitizers.
+
    ```bash
    bwrap \
      --unshare-all \
@@ -192,7 +194,7 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
      --tmpfs /tmp \
      --tmpfs /cache \
      --ro-bind /var/tmp/isolation/sysroot /sysroot \
-     --bind /var/tmp/isolation/packages/zig_output /zig_output \
+     --bind /var/tmp/isolation/output/zig_output /zig_output \
      --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
      --ro-bind /usr/lib64 /usr/lib64 \
      --ro-bind /lib64 /lib64 \
@@ -220,7 +222,7 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
      --proc /proc \
      --tmpfs /tmp \
      --ro-bind /var/tmp/isolation/sysroot /sysroot \
-     --ro-bind /var/tmp/isolation/packages/zig_output /zig_output \
+     --ro-bind /var/tmp/isolation/output/zig_output /zig_output \
      --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
      --ro-bind /usr/lib64 /usr/lib64 \
      --ro-bind /lib64 /lib64 \
@@ -246,7 +248,7 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
      --tmpfs /tmp \
      --tmpfs /cache \
      --ro-bind /var/tmp/isolation/sysroot /sysroot \
-     --bind /var/tmp/isolation/packages/zig_output /zig_output \
+     --bind /var/tmp/isolation/output/zig_output /zig_output \
      --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
      --ro-bind /usr/lib64 /usr/lib64 \
      --ro-bind /lib64 /lib64 \
@@ -272,7 +274,7 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
      --proc /proc \
      --tmpfs /tmp \
      --ro-bind /var/tmp/isolation/sysroot /sysroot \
-     --ro-bind /var/tmp/isolation/packages/zig_output /zig_output \
+     --ro-bind /var/tmp/isolation/output/zig_output /zig_output \
      --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
      --ro-bind /usr/lib64 /usr/lib64 \
      --ro-bind /lib64 /lib64 \
@@ -297,7 +299,7 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
      --tmpfs /tmp \
      --tmpfs /cache \
      --ro-bind /var/tmp/isolation/sysroot /sysroot \
-     --bind /var/tmp/isolation/packages/zig_output /zig_output \
+     --bind /var/tmp/isolation/output/zig_output /zig_output \
      --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
      --ro-bind /usr/lib64 /usr/lib64 \
      --ro-bind /lib64 /lib64 \
@@ -320,7 +322,7 @@ dnf --setopt install_weak_deps=0 install --downloadonly zig
      --proc /proc \
      --tmpfs /tmp \
      --ro-bind /var/tmp/isolation/sysroot /sysroot \
-     --ro-bind /var/tmp/isolation/packages/zig_output /zig_output \
+     --ro-bind /var/tmp/isolation/output/zig_output /zig_output \
      --ro-bind /dev/shm/clones/nvim-tiny-ide /origin \
      --ro-bind /usr/lib64 /usr/lib64 \
      --ro-bind /lib64 /lib64 \
