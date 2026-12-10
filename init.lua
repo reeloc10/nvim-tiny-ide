@@ -60,6 +60,13 @@ vim.diagnostic.config({
   update_in_insert = true, -- updates diagnostics while you type
 })
 
+vim.lsp.config("clangd", {
+  cmd = { "clangd", "--background-index" },
+  filetypes = { "c", "cpp" },
+  root_markers = { "compile_commands.json", "compile_flags.txt", ".clangd", ".git" },
+})
+vim.lsp.enable("clangd")
+
 -- Remember and restore last cursor position on file open
 vim.api.nvim_create_autocmd("BufReadPost", {
   callback = function()
