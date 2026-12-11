@@ -80,6 +80,14 @@ vim.lsp.config("zls", {
 })
 vim.lsp.enable("zls")
 
+vim.lsp.config("slang_server", {
+  cmd = { "/build_ls/bin/slang-server" },
+  filetypes = { "systemverilog" },
+  root_markers = { ".slang", ".git" },
+})
+
+vim.lsp.enable("slang_server")
+
 -- Remember and restore last cursor position on file open
 vim.api.nvim_create_autocmd("BufReadPost", {
   callback = function()
