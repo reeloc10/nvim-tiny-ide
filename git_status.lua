@@ -1,4 +1,6 @@
--- git_status.lua
+-- File: git_status.lua
+-- SPDX-License-Identifier: Apache-2.0
+-- Copyright 2026 reeloc10
 
 local M = {}
 
@@ -45,9 +47,21 @@ local function get_current_mode()
   return modes[current_mode] or ('UNKNOWN:' .. tostring(current_mode))
 end
 
-local git_component = ""
-local last_check = 0
+local git_component = ''
+local last_git_check = 0
+local last_git_dir = nil
 local not_repo_failures = 0
+
+local function get_buffer_dir()
+  local bufname = vim.api.nvim_buf_get_name(0)
+  if bufname ~= '' then
+    local dir = vim.fs.dirname(bufname)
+    if dir and dir ~= '' and vim.fn.isdirectory(dir) == 1 then
+      return dir
+    end
+  end
+  return vim.fn.getcwd()
+end
 
 local function should_log_not_repo()
   not_repo_failures = not_repo_failures + 1
@@ -55,8 +69,13 @@ local function should_log_not_repo()
 end
 
 local function apply_statusline()
-  local mode_str = "%#StatusMode# " .. get_current_mode() .. " %#StatusLine#"
-  vim.opt.statusline = mode_str .. " %f %r " .. git_component .. " %m %= %l,%c%V %P"
+  local mode_str = '%#StatusMode# ' .. get_current_mode() .. ' %#StatusLine#'
+  vim.opt.statusline = mode_str .. ' %f %r ' .. git_component .. ' %m %= %l,%c%V %P'
+end
+
+local function refresh_mode_only()
+  apply_statusline()
+  vim.cmd.redrawstatus()
 end
 
 local function set_git_component(component)
@@ -67,21 +86,26 @@ local function set_git_component(component)
   end)
 end
 
-local function refresh_git_status()
+local function refresh_git_status(force)
+  local target_dir = get_buffer_dir()
   local now = vim.uv.now()
-  if now - last_check < 500 then
+
+  -- Always refresh mode/statusline immediately
+  refresh_mode_only()
+
+  if not force and target_dir == last_git_dir and (now - last_git_check) < 500 then
     return
   end
-  last_check = now
 
-  -- Immediate baseline update (mode + buffer info) before async git finishes
-  set_git_component(git_component)
+  last_git_check = now
+  last_git_dir = target_dir
 
-  vim.system({ 'git', 'branch', '--show-current' }, { text = true }, function(branch_proc)
+  vim.system({ 'git', 'branch', '--show-current' }, { text = true, cwd = target_dir }, function(branch_proc)
     if branch_proc.code ~= 0 then
       if should_log_not_repo() then
         msg(string.format(
-          'git branch code=%s (#%d) err=%s',
+          'git branch (%s) code=%s (#%d) err=%s',
+          target_dir,
           tostring(branch_proc.code),
           not_repo_failures,
           vim.trim(branch_proc.stderr or '')
@@ -91,27 +115,27 @@ local function refresh_git_status()
       return
     end
 
-    -- Reset failure counter once inside a valid git repo
     not_repo_failures = 0
 
     local branch = (branch_proc.stdout or ''):gsub('%s+', '')
-    if branch == '' then
-      set_git_component('')
-      return
-    end
 
-    vim.system({ 'git', 'rev-parse', '--short', 'HEAD' }, { text = true }, function(hash_proc)
+    vim.system({ 'git', 'rev-parse', '--short', 'HEAD' }, { text = true, cwd = target_dir }, function(hash_proc)
       local hash = hash_proc.code == 0 and (hash_proc.stdout or ''):gsub('%s+', '') or ''
+      local label = branch ~= '' and branch or (hash ~= '' and ('HEAD@' .. hash) or '')
+      if label == '' then
+        set_git_component('')
+        return
+      end
 
-      vim.system({ 'git', 'status', '--porcelain' }, { text = true }, function(status_proc)
+      vim.system({ 'git', 'status', '--porcelain' }, { text = true, cwd = target_dir }, function(status_proc)
         local is_dirty = status_proc.code == 0 and (status_proc.stdout or '') ~= ''
         local branch_hl = is_dirty and 'GitBranchModified' or 'GitBranchClean'
         local suffix = is_dirty and '*' or '·'
 
         set_git_component(string.format(
-          "%%#%s#[%s%s]%%#GitHash#[%s]%%#StatusLine#",
+          '%%#%s#[%s%s]%%#GitHash#[%s]%%#StatusLine#',
           branch_hl,
-          branch,
+          label,
           suffix,
           hash
         ))
@@ -122,13 +146,21 @@ end
 
 -- 3. Autocommands for updating statusline on events and mode changes
 local grp = vim.api.nvim_create_augroup('CustomGitStatusline', { clear = true })
-vim.api.nvim_create_autocmd({ 'BufEnter', 'BufWritePost', 'FocusGained', 'ModeChanged' }, {
+vim.api.nvim_create_autocmd({ 'BufEnter', 'BufWritePost', 'FocusGained' }, {
   group = grp,
   pattern = '*',
-  callback = refresh_git_status,
+  callback = function()
+    refresh_git_status(true)
+  end,
+})
+
+vim.api.nvim_create_autocmd('ModeChanged', {
+  group = grp,
+  pattern = '*',
+  callback = refresh_mode_only,
 })
 
 -- Initial trigger
-refresh_git_status()
+refresh_git_status(true)
 
 return M
