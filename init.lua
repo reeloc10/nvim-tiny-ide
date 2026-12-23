@@ -88,6 +88,14 @@ vim.lsp.config("slang_server", {
 
 vim.lsp.enable("slang_server")
 
+vim.lsp.config("shell_lsp", {
+  cmd = { "/build_shell_lsp/shell-lsp" },
+  filetypes = { "sh", "bash", "zsh" },
+  root_markers = { ".git" },
+})
+
+vim.lsp.enable("shell_lsp")
+
 -- Remember and restore last cursor position on file open
 vim.api.nvim_create_autocmd("BufReadPost", {
   callback = function()
