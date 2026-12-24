@@ -96,6 +96,20 @@ vim.lsp.config("shell_lsp", {
 
 vim.lsp.enable("shell_lsp")
 
+vim.lsp.config("gopls", {
+  cmd = { "/sysroot/usr/bin/gopls", "serve" },
+  filetypes = { "go", "gomod", "gowork" },
+  root_markers = { "go.work", "go.mod", ".git" },
+  settings = {
+    gopls = {
+      usePlaceholders = false,
+      staticcheck = true,
+    },
+  },
+})
+
+vim.lsp.enable("gopls")
+
 -- Remember and restore last cursor position on file open
 vim.api.nvim_create_autocmd("BufReadPost", {
   callback = function()
