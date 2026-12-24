@@ -102,7 +102,7 @@ vim.lsp.config("gopls", {
   root_markers = { "go.work", "go.mod", ".git" },
   settings = {
     gopls = {
-      usePlaceholders = false,
+      usePlaceholders = true,
       staticcheck = true,
     },
   },
