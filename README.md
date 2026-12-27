@@ -175,6 +175,21 @@ Automatically closes matching brackets and quotes (`()`, `[]`, `{}`, `""`, `''`)
 | **Next / Previous function** | `]f` / `[f` | — |
 | **Next / Previous class** | `]c` / `[c` | — |
 
+### Markdown Folding & Tree-sitter Verification
+Section and code-block folding in Markdown buffers relies on Neovim's built-in Tree-sitter integration and the system `markdown` query (`folds.scm`) provided by the runtime, paired with `libtree-sitter-markdown` (`0.5.4-2.fc45.x86_64`).
+
+| Action | Motion / Command | Behavior |
+| :--- | :--- | :--- |
+| **Toggle fold under cursor** | `za` | Open/close the heading section or fenced block at cursor |
+| **Open one fold level** | `zr` | Reduce `foldlevel` by one (reveal nested sections) |
+| **Fold all sections** | `zM` | Set `foldlevel` to `0` and collapse top-level sections |
+| **Verify parser & queries** | `:checkhealth vim.treesitter` | Confirm `markdown` parser (`ABI: 15`) and `folds` query resolve cleanly |
+
+> [!NOTE]
+> Plausible troubleshooting:
+>
+> If `za` / `zM` ever stop folding sections after a Neovim upgrade or `bwrap` sysroot change, check `:verbose setlocal foldmethod? foldexpr?` on the Markdown buffer and review `/usr/share/nvim/runtime/queries/markdown/folds.scm` content.
+
 ### Fast Grep & Fuzzy File Search (`fastgrep.lua`)
 Native workspace search powered by `ripgrep` (`rg`) and Neovim's built-in quickfix and fuzzy `:find` menu—requiring zero third-party fuzzy-finder plugins.
 
