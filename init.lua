@@ -67,6 +67,29 @@ vim.lsp.config("clangd", {
 })
 vim.lsp.enable("clangd")
 
+-- lldb-dap
+local function resolve_clangd_cwd(start_path)
+  local path = start_path or vim.api.nvim_buf_get_name(0)
+  if path == "" then
+    path = vim.fn.getcwd()
+  end
+
+  local markers = { ".clangd", "compile_commands.json", ".git" }
+  local found = vim.fs.find(markers, { path = path, upward = true })[1]
+  return found and vim.fs.dirname(found) or vim.fn.getcwd()
+end
+
+local ok, lldb_dap = pcall(require, "lldb_dap_integration")
+if ok then
+  local session = lldb_dap.new({
+    cwd = resolve_clangd_cwd(),
+    breakpoints = { { name = "main" } },
+    timeout_ms = 10000,
+  })
+
+  vim.g.lldb_dap_session = session
+end
+
 vim.lsp.config("zls", {
   cmd = { "zls" },
   filetypes = { "zig" },
