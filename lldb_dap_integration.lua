@@ -60,13 +60,17 @@ function M.new(opts)
     teardown(true, 100)
     ui.open_split()
 
-    local client = DapClient.new({
+    local client
+    client = DapClient.new({
       cmd = opts.cmd or Config.cmd,
       args = opts.args or Config.args,
       adapter_id = opts.adapter_id or Config.adapter_id,
       config = Config,
       on_log = record_log,
       on_snapshot = function(snap)
+        if active_client ~= client then
+          return
+        end
         latest_snap = snap
         ui.render(snap)
         if opts.on_snapshot then

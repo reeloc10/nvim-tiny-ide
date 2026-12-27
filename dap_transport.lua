@@ -18,6 +18,7 @@ function M.new(opts)
     on_message = assert(opts.on_message, "on_message required"),
     on_log = opts.on_log or function() end,
     on_exit = opts.on_exit or function() end,
+    on_timeout = opts.on_timeout or function() end,
     seq = 0,
     buf = "",
     stdin = uv.new_pipe(false),
@@ -124,6 +125,7 @@ function M.new(opts)
       self.timer:start(timeout_ms, 0, function()
         self.on_log("TIMEOUT waiting for DAP transport")
         self:close(true)
+        self.on_timeout()
       end)
     end
     return true

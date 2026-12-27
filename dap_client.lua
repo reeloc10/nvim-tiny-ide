@@ -35,16 +35,33 @@ function M.new(opts)
     locals_ready = false,
     disconnecting = false,
     last_exit = nil,
+    error = nil,
     threads = {},
     frames = {},
     scopes = {},
     variables = {},
     pending_scopes = {},
     active_scope = nil,
+    stopped_thread_id = nil,
+    pending_requests = {},
     launch_args = nil,
     breakpoints = nil,
     transport = nil,
   }
+
+  local function send_request(command, args)
+    local seq = self.transport:send(command, args)
+    if seq then
+      self.pending_requests[command] = seq
+    end
+  end
+
+  local function response_matches(msg)
+    local pending_seq = self.pending_requests[msg.command]
+    if not pending_seq then return true end
+    if msg.request_seq == nil then return true end
+    return msg.request_seq == pending_seq
+  end
 
   local function emit()
     self.on_snapshot({
@@ -52,6 +69,7 @@ function M.new(opts)
       locals_ready = self.locals_ready,
       disconnecting = self.disconnecting,
       last_exit = self.last_exit,
+      error = self.error,
       threads = self.threads,
       frames = self.frames,
       scopes = self.scopes,
@@ -67,6 +85,7 @@ function M.new(opts)
     self.variables = {}
     self.pending_scopes = {}
     self.active_scope = nil
+    self.stopped_thread_id = nil
   end
 
   local function drain_scopes()
@@ -79,27 +98,49 @@ function M.new(opts)
       return
     end
     self.active_scope = next_scope
-    self.transport:send("variables", { variablesReference = next_scope.variablesReference })
+    send_request("variables", { variablesReference = next_scope.variablesReference })
   end
 
   local function handle_response(msg)
     self.on_log(string.format("<<< RESPONSE [%s] success=%s", msg.command, tostring(msg.success)))
+    if not response_matches(msg) then
+      self.on_log(string.format(
+        "ignored stale response [%s] request_seq=%s",
+        tostring(msg.command),
+        tostring(msg.request_seq)
+      ))
+      return
+    end
+    self.pending_requests[msg.command] = nil
     if not msg.success then
       self.state = "error"
+      self.error = msg.message or ("DAP request failed: " .. tostring(msg.command))
       self.on_log(vim.inspect(msg))
       emit()
       return
     end
 
     if msg.command == "initialize" then
-      self.transport:send("launch", self.launch_args)
-      self.transport:send("setFunctionBreakpoints", { breakpoints = self.breakpoints or {} })
-      self.transport:send("configurationDone", {})
+      send_request("launch", self.launch_args)
+      send_request("setFunctionBreakpoints", { breakpoints = self.breakpoints or {} })
+      send_request("configurationDone", {})
+    elseif msg.command == "configurationDone" then
+      self.state = "running"
+      self.transport:disarm_timeout()
+      emit()
     elseif msg.command == "threads" then
       self.threads = (msg.body and msg.body.threads) or {}
       emit()
-      if self.threads[1] then
-        self.transport:send("stackTrace", { threadId = self.threads[1].id, startFrame = 0, levels = 8 })
+      local selected_thread = nil
+      for _, thread in ipairs(self.threads) do
+        if self.stopped_thread_id and thread.id == self.stopped_thread_id then
+          selected_thread = thread
+          break
+        end
+      end
+      selected_thread = selected_thread or self.threads[1]
+      if selected_thread then
+        send_request("stackTrace", { threadId = selected_thread.id, startFrame = 0, levels = 8 })
       else
         self.locals_ready = true
         emit()
@@ -108,7 +149,7 @@ function M.new(opts)
       self.frames = (msg.body and msg.body.stackFrames) or {}
       emit()
       if self.frames[1] and self.frames[1].id then
-        self.transport:send("scopes", { frameId = self.frames[1].id })
+        send_request("scopes", { frameId = self.frames[1].id })
       else
         self.locals_ready = true
         emit()
@@ -149,8 +190,9 @@ function M.new(opts)
     if msg.event == "stopped" then
       reset_stop_state()
       self.state = "stopped"
+      self.stopped_thread_id = msg.body and msg.body.threadId
       emit()
-      self.transport:send("threads", {})
+      send_request("threads", {})
     elseif msg.event == "terminated" or msg.event == "exited" then
       if self.state ~= "disconnected" and not self.disconnecting then
         self.state = "exited"
@@ -174,6 +216,11 @@ function M.new(opts)
       self.last_exit = { code = code, signal = signal }
       self.on_log(string.format("adapter exited: code=%d signal=%d", code, signal))
     end,
+    on_timeout = function()
+      self.state = "error"
+      self.error = "Timed out waiting for DAP initialization"
+      emit()
+    end,
   })
 
   function self:start(session_opts, timeout_ms)
@@ -181,17 +228,20 @@ function M.new(opts)
     self.launch_args = build_launch(raw_launch)
     self.breakpoints = session_opts.breakpoints or { { name = "main" } }
     reset_stop_state()
+    self.pending_requests = {}
     self.disconnecting = false
     self.last_exit = nil
+    self.error = nil
     self.state = "starting"
     emit()
 
     if not self.transport:start(timeout_ms) then
       self.state = "error"
+      self.error = "Failed to start DAP adapter; see session logs"
       emit()
       return
     end
-    self.transport:send("initialize", {
+    send_request("initialize", {
       clientID = "dap-client",
       adapterID = self.adapter_id,
       pathFormat = "path",
@@ -218,7 +268,9 @@ function M.new(opts)
 
     self.disconnecting = true
     local seq = self.transport:send("disconnect", { terminateDebuggee = terminate ~= false })
-    if not seq then
+    if seq then
+      self.pending_requests.disconnect = seq
+    else
       self.disconnecting = false
       self.on_log("disconnect skipped: stdin unavailable")
       return false

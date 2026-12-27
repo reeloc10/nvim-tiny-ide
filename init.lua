@@ -73,6 +73,9 @@ local function resolve_clangd_cwd(start_path)
   if path == "" then
     path = vim.fn.getcwd()
   end
+  if vim.fn.isdirectory(path) == 0 then
+    path = vim.fs.dirname(path)
+  end
 
   local markers = { ".clangd", "compile_commands.json", ".git" }
   local found = vim.fs.find(markers, { path = path, upward = true })[1]

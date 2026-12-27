@@ -12,9 +12,12 @@ function M.new()
   local function render(snap)
     local lines = {
       string.format("STATE: %s", snap.state or "unknown"),
-      "",
-      "FRAMES:",
     }
+    if snap.error then
+      lines[#lines + 1] = "ERROR: " .. tostring(snap.error)
+    end
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "FRAMES:"
     for i, f in ipairs(snap.frames or {}) do
       local src = f.source and (f.source.path or f.source.name) or "<unknown>"
       lines[#lines + 1] = string.format("  #%d %s (%s:%d)", i - 1, f.name or "?", src, f.line or 0)
