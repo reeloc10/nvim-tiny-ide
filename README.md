@@ -70,6 +70,7 @@ Then run `:InitDebugAttach` inside the debugger instance.
 Default `<leader>` key is `Space`. Every shortcut maps directly to its corresponding Neovim Ex command.
 
 ### Python Debugger (`tiny_debugger.lua`)
+
 | Action | Leader Shortcut | Ex Command |
 | :--- | :--- | :--- |
 | **Toggle breakpoint** *(max 5)* | `<leader>mb` | `:TinyBreakpoint` |
@@ -87,6 +88,7 @@ Default `<leader>` key is `Space`. Every shortcut maps directly to its correspon
 | **Toggle Verbose Mode** | `<leader>mV` | `:TinyVerbose` |
 
 ### Lua Config Debugger (`lua_debugger.lua`)
+
 | Action | Leader Shortcut | Ex Command | Description |
 | :--- | :--- | :--- | :--- |
 | **Attach to debugee socket** | — | `:InitDebugAttach [sock]` | Connect to `/dev/shm/nvim_init_dbg.sock` and sync breakpoints |
@@ -102,6 +104,7 @@ Default `<leader>` key is `Space`. Every shortcut maps directly to its correspon
 | **Inspect table / variable** | `<CR>` *(in sidebar)* | — | Expand full `vim.inspect` output for variable under cursor |
 
 ### Git Integration & 3-Window Browsers
+
 | Action | Leader Shortcut | Ex Command | Description |
 | :--- | :--- | :--- | :--- |
 | **Toggle GitSigns** | — | `:GitSignsToggle` | Toggle git hunk change signs in signcolumn |
@@ -118,12 +121,14 @@ Default `<leader>` key is `Space`. Every shortcut maps directly to its correspon
 | **Open Interactive Stash Browser**| `<leader>gS` | `:GitStashBrowser` | Open interactive 3-window git stash browser |
 
 #### Commit History Browser Keybindings (`git_log.lua`)
+
 When `:GitHistory` is open on a file:
 - **`<CR>`:** Inspect commit diff (parent vs selected revision) in upper side-by-side vimdiff panes.
 - **`<Tab>`:** Expand/collapse full multi-line commit message body inline.
 - **`q`:** Close history browser session and restore original window layout.
 
 #### Git Stash Browser Keybindings (`git_stash.lua`)
+
 When `:GitStashBrowser` is open on a file:
 - **`<CR>`:** Inspect stashed diff (parent vs stashed state) in upper side-by-side vimdiff panes.
 - **`<Esc>`:** Dismiss upper diff preview panes and restore the working file buffer above the stash list.
@@ -138,6 +143,7 @@ When `:GitStashBrowser` is open on a file:
 For parallel checkouts, long-lived feature branches, and the decision between branches and worktrees, see [WORKTREE.md](WORKTREE.md).
 
 ### LSP & Diagnostic Keybindings & Commands
+
 | Action | Leader Shortcut / Motion | Ex Command |
 | :--- | :--- | :--- |
 | **Go to definition** | `gd` (normal) | — |
@@ -156,6 +162,7 @@ For parallel checkouts, long-lived feature branches, and the decision between br
 | **Check attached LSP clients** | — | `:ReelocLspStatus` |
 
 ### Autopairing
+
 Automatically closes matching brackets and quotes (`()`, `[]`, `{}`, `""`, `''`) in insert mode using native keymaps without external plugins.
 
 | Action | Trigger | Behavior |
@@ -165,6 +172,7 @@ Automatically closes matching brackets and quotes (`()`, `[]`, `{}`, `""`, `''`)
 | **Delete empty pair** | `<BS>` (insert) | Deletes both opening and closing characters when cursor is inside an empty pair |
 
 ### Terminal Split & Navigation
+
 | Action | Leader Shortcut / Motion | Ex Command |
 | :--- | :--- | :--- |
 | **Open bottom terminal split** | `<leader>ft` | — |
@@ -176,6 +184,7 @@ Automatically closes matching brackets and quotes (`()`, `[]`, `{}`, `""`, `''`)
 | **Next / Previous class** | `]c` / `[c` | — |
 
 ### Markdown Folding & Tree-sitter Verification
+
 Section and code-block folding in Markdown buffers relies on Neovim's built-in Tree-sitter integration and the system `markdown` query (`folds.scm`) provided by the runtime, paired with `libtree-sitter-markdown` (`0.5.4-2.fc45.x86_64`).
 
 | Action | Motion / Command | Behavior |
@@ -191,6 +200,7 @@ Section and code-block folding in Markdown buffers relies on Neovim's built-in T
 > If `za` / `zM` ever stop folding sections after a Neovim upgrade or `bwrap` sysroot change, check `:verbose setlocal foldmethod? foldexpr?` on the Markdown buffer and review `/usr/share/nvim/runtime/queries/markdown/folds.scm` content.
 
 ### Fast Grep & Fuzzy File Search (`fastgrep.lua`)
+
 Native workspace search powered by `ripgrep` (`rg`) and Neovim's built-in quickfix and fuzzy `:find` menu—requiring zero third-party fuzzy-finder plugins.
 
 | Action | Leader Shortcut / Motion | Ex Command |
@@ -201,6 +211,7 @@ Native workspace search powered by `ripgrep` (`rg`) and Neovim's built-in quickf
 | **Fuzzy file finder** | — | `:find <partial><Tab>` |
 
 ### Useful Ad-Hoc Diagnostic & Shell Commands
+
 Quick reference snippets for running tests, switching shells, and inspecting mappings on the fly.
 
 | Task | Command |
@@ -314,6 +325,7 @@ systemctl --user status $$
 ```
 
 ### Built-in File Explorer (`netrw`)
+
 Minimal dependency file browsing and management using Neovim's native `netrw` explorer.
 
 | Task | Command |
