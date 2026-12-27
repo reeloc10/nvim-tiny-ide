@@ -43,6 +43,7 @@ function M.new(opts)
     pending_scopes = {},
     active_scope = nil,
     stopped_thread_id = nil,
+    stop_generation = 0,
     pending_requests = {},
     launch_args = nil,
     breakpoints = nil,
@@ -52,16 +53,19 @@ function M.new(opts)
   local function send_request(command, args)
     local seq = self.transport:send(command, args)
     if seq then
-      self.pending_requests[command] = seq
+      self.pending_requests[command] = {
+        seq = seq,
+        stop_generation = self.stop_generation,
+      }
     end
   end
 
-  local function response_matches(msg)
-    local pending_seq = self.pending_requests[msg.command]
-    if not pending_seq then return true end
-    if msg.request_seq == nil then return true end
-    return msg.request_seq == pending_seq
-  end
+  local stop_scoped_commands = {
+    threads = true,
+    stackTrace = true,
+    scopes = true,
+    variables = true,
+  }
 
   local function emit()
     self.on_snapshot({
@@ -103,15 +107,20 @@ function M.new(opts)
 
   local function handle_response(msg)
     self.on_log(string.format("<<< RESPONSE [%s] success=%s", msg.command, tostring(msg.success)))
-    if not response_matches(msg) then
+    local request = self.pending_requests[msg.command]
+    if not request or msg.request_seq ~= request.seq then
       self.on_log(string.format(
-        "ignored stale response [%s] request_seq=%s",
+        "ignored unmatched response [%s] request_seq=%s",
         tostring(msg.command),
         tostring(msg.request_seq)
       ))
       return
     end
     self.pending_requests[msg.command] = nil
+    if stop_scoped_commands[msg.command] and request.stop_generation ~= self.stop_generation then
+      self.on_log(string.format("ignored stale stop response [%s]", tostring(msg.command)))
+      return
+    end
     if not msg.success then
       self.state = "error"
       self.error = msg.message or ("DAP request failed: " .. tostring(msg.command))
@@ -125,7 +134,9 @@ function M.new(opts)
       send_request("setFunctionBreakpoints", { breakpoints = self.breakpoints or {} })
       send_request("configurationDone", {})
     elseif msg.command == "configurationDone" then
-      self.state = "running"
+      if self.state == "starting" then
+        self.state = "running"
+      end
       self.transport:disarm_timeout()
       emit()
     elseif msg.command == "threads" then
@@ -188,6 +199,7 @@ function M.new(opts)
   local function handle_event(msg)
     self.on_log(string.format("<<< EVENT %s", msg.event))
     if msg.event == "stopped" then
+      self.stop_generation = self.stop_generation + 1
       reset_stop_state()
       self.state = "stopped"
       self.stopped_thread_id = msg.body and msg.body.threadId
@@ -228,6 +240,7 @@ function M.new(opts)
     self.launch_args = build_launch(raw_launch)
     self.breakpoints = session_opts.breakpoints or { { name = "main" } }
     reset_stop_state()
+    self.stop_generation = 0
     self.pending_requests = {}
     self.disconnecting = false
     self.last_exit = nil
@@ -269,7 +282,10 @@ function M.new(opts)
     self.disconnecting = true
     local seq = self.transport:send("disconnect", { terminateDebuggee = terminate ~= false })
     if seq then
-      self.pending_requests.disconnect = seq
+      self.pending_requests.disconnect = {
+        seq = seq,
+        stop_generation = self.stop_generation,
+      }
     else
       self.disconnecting = false
       self.on_log("disconnect skipped: stdin unavailable")
