@@ -37,7 +37,7 @@ vim.opt.splitright = true
 vim.opt.splitbelow = true
 
 -- Disable legacy remote plugin providers
-vim.g.loaded_python3_provider = 0
+-- vim.g.loaded_python3_provider = 0
 -- vim.g.loaded_node_provider = 0
 -- vim.g.loaded_perl_provider = 0
 -- vim.g.loaded_ruby_provider = 0
@@ -49,6 +49,14 @@ vim.opt.listchars = {
   trail = '·',  -- Visual symbol for trailing spaces at end of lines
   nbsp = '␣',   -- Non-breaking spaces
 }
+
+-- vimspector support
+-- vim.g.loaded_python3_provider = 1
+vim.opt.runtimepath:prepend("/vimspector")
+vim.opt.runtimepath:append("/vimspector_docs")
+vim.g.python3_host_prog = "/sysroot/usr/bin/pynvim-python"
+vim.g.vimspector_enable_mappings = "HUMAN"
+vim.cmd("runtime plugin/vimspector.vim")
 
 -- Give literal tabs a distinct high-visibility highlight (e.g., Red)
 vim.api.nvim_set_hl(0, 'Whitespace', { fg = '#ff5555', ctermfg = 'Red' })
