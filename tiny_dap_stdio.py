@@ -4,6 +4,7 @@
 
 """Minimal stdio DAP adapter shim wrapping tiny_debugger.py helpers."""
 
+import io
 import json
 import os
 import queue
@@ -26,12 +27,36 @@ if os.path.exists(_shim_socket):
         pass
 
 
+class _DapOutputStream(io.TextIOBase):
+    """Forwards target stdout/stderr writes as DAP 'output' events."""
+
+    def __init__(self, adapter, category):
+        super().__init__()
+        self._adapter = adapter
+        self._category = category
+
+    def write(self, s):
+        if not s:
+            return 0
+        text = s if isinstance(s, str) else s.decode("utf-8", errors="replace")
+        if self._adapter.running:
+            self._adapter.event("output", {
+                "category": self._category,
+                "output": text,
+            })
+        return len(text)
+
+    def flush(self):
+        pass
+
+
 class StdioDapAdapter:
     """Speaks Content-Length JSON-RPC DAP frames over stdin/stdout."""
 
     def __init__(self):
         self.in_buf = sys.stdin.buffer
         self.out_buf = sys.stdout.buffer
+        self._orig_stderr = sys.stderr
         self.out_lock = threading.Lock()
         self.seq_lock = threading.Lock()
         self.cmd_queue = queue.Queue()
@@ -50,7 +75,7 @@ class StdioDapAdapter:
 
     def log(self, msg):
         """Write diagnostic messages to stderr so stdout DAP framing stays clean."""
-        print(f"[tiny-dap] {msg}", file=sys.stderr, flush=True)
+        print(f"[tiny-dap] {msg}", file=self._orig_stderr, flush=True)
 
     def _next_seq(self):
         with self.seq_lock:
@@ -279,12 +304,15 @@ class StdioDapAdapter:
         old_cwd = os.getcwd()
         old_argv = sys.argv[:]
         old_trace = sys.gettrace()
+        old_stdout, old_stderr = sys.stdout, sys.stderr
         exit_code = 0
         try:
             os.chdir(cwd or target_dir)
             if target_dir not in sys.path:
                 sys.path.insert(0, target_dir)
             sys.argv = [target_abs] + list(args)
+            sys.stdout = _DapOutputStream(self, "stdout")
+            sys.stderr = _DapOutputStream(self, "stderr")
             sys.settrace(self._trace)
             runpy.run_path(target_abs, run_name="__main__")
         except Exception as exc:
@@ -292,6 +320,8 @@ class StdioDapAdapter:
             self.log(f"target error: {exc}")
         finally:
             sys.settrace(old_trace)
+            sys.stdout = old_stdout
+            sys.stderr = old_stderr
             sys.argv = old_argv
             os.chdir(old_cwd)
             self._hit_function_frames.clear()
