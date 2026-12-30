@@ -1,0 +1,336 @@
+# File: tiny_dap_stdio.py
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 reeloc10
+
+"""Minimal stdio DAP adapter shim wrapping tiny_debugger.py helpers."""
+
+import json
+import os
+import queue
+import runpy
+import sys
+import threading
+
+_orig_argv = sys.argv[:]
+try:
+    sys.argv = [_orig_argv[0], "0", "__dap_shim__"]
+    import tiny_debugger
+finally:
+    sys.argv = _orig_argv
+
+_shim_socket = "/dev/shm/tiny_debugger_0.sock"
+if os.path.exists(_shim_socket):
+    try:
+        os.unlink(_shim_socket)
+    except OSError:
+        pass
+
+
+class StdioDapAdapter:
+    """Speaks Content-Length JSON-RPC DAP frames over stdin/stdout."""
+
+    def __init__(self):
+        self.in_buf = sys.stdin.buffer
+        self.out_buf = sys.stdout.buffer
+        self.out_lock = threading.Lock()
+        self.seq_lock = threading.Lock()
+        self.cmd_queue = queue.Queue()
+        self.state_lock = threading.Lock()
+
+        self.seq = 0
+        self.breakpoints = {}  # abs_path -> set[int]
+        self.function_breakpoints = set()
+        self.step_mode = "continue"
+        self.stop_frame = None
+        self.paused = None  # dict(frame, locals, globals, stack)
+        self.initialized_sent = False
+        self.running = True
+        self._launch_args = {}
+
+    def log(self, msg):
+        """Write diagnostic messages to stderr so stdout DAP framing stays clean."""
+        print(f"[tiny-dap] {msg}", file=sys.stderr, flush=True)
+
+    def _next_seq(self):
+        with self.seq_lock:
+            self.seq += 1
+            return self.seq
+
+    def send(self, msg):
+        """Write a single DAP-framed JSON object to stdout."""
+        payload = json.dumps(msg).encode("utf-8")
+        header = f"Content-Length: {len(payload)}\r\n\r\n".encode("ascii")
+        with self.out_lock:
+            self.out_buf.write(header + payload)
+            self.out_buf.flush()
+
+    def reply(self, req, body=None, success=True, message=None):
+        """Send a DAP response correlated to request_seq."""
+        resp = {
+            "seq": self._next_seq(),
+            "type": "response",
+            "request_seq": req["seq"],
+            "success": success,
+            "command": req["command"],
+            "body": body or {},
+        }
+        if message:
+            resp["message"] = message
+        self.send(resp)
+
+    def event(self, name, body=None):
+        """Send a DAP event frame."""
+        self.send({
+            "seq": self._next_seq(),
+            "type": "event",
+            "event": name,
+            "body": body or {},
+        })
+
+    def read_message(self):
+        """Read one Content-Length framed DAP message from stdin."""
+        content_length = None
+        while True:
+            line = self.in_buf.readline()
+            if not line:
+                return None
+            if line in (b"\r\n", b"\n"):
+                break
+            lower = line.decode("ascii", errors="replace").strip().lower()
+            if lower.startswith("content-length:"):
+                content_length = int(lower.split(":", 1)[1].strip())
+        if content_length is None:
+            return None
+        body = self.in_buf.read(content_length)
+        if len(body) < content_length:
+            return None
+        return json.loads(body.decode("utf-8"))
+
+    def _build_stack(self, frame):
+        frames = []
+        curr = frame
+        idx = 0
+        while curr:
+            frames.append({
+                "id": idx,
+                "name": curr.f_code.co_name,
+                "source": {"path": os.path.abspath(curr.f_code.co_filename)},
+                "line": curr.f_lineno,
+                "column": 1,
+            })
+            curr = curr.f_back
+            idx += 1
+        return frames
+
+    def _matches_function_bp(self, frame):
+        func_name = frame.f_code.co_name
+        if func_name in self.function_breakpoints:
+            return True
+        if "main" in self.function_breakpoints and func_name == "<module>":
+            return True
+        return False
+
+    def _trace(self, frame, event, _arg):
+        if not self.running:
+            return None
+        if event == "call":
+            filename = frame.f_code.co_filename
+            if filename.startswith(("<frozen", "<string>", "<builtin>")):
+                return None
+            abs_path = os.path.abspath(filename)
+            if (
+                "site-packages" in abs_path
+                or "lib/python" in abs_path
+                or "/usr/lib" in abs_path
+                or "/usr/lib64" in abs_path
+                or abs_path == os.path.abspath(tiny_debugger.__file__)
+            ):
+                return None
+            return self._trace
+
+        if event != "line":
+            return self._trace
+
+        abs_path = os.path.abspath(frame.f_code.co_filename)
+        lineno = frame.f_lineno
+
+        stop = False
+        reason = "breakpoint"
+        if self.step_mode == "step":
+            stop = True
+            reason = "step"
+        elif self.step_mode == "next" and frame is self.stop_frame:
+            stop = True
+            reason = "step"
+        elif lineno in self.breakpoints.get(abs_path, ()):
+            stop = True
+            reason = "breakpoint"
+        elif self._matches_function_bp(frame):
+            stop = True
+            reason = "function breakpoint"
+
+        if not stop:
+            return self._trace
+
+        local_vars, global_vars = tiny_debugger.TinyDebugger._collect_frame_state(frame)
+        stack = self._build_stack(frame)
+        with self.state_lock:
+            self.paused = {
+                "frame": frame,
+                "locals": local_vars,
+                "globals": global_vars,
+                "stack": stack,
+            }
+
+        self.event("stopped", {
+            "reason": reason,
+            "threadId": 1,
+            "allThreadsStopped": True,
+        })
+
+        while self.running:
+            cmd = self.cmd_queue.get()
+            if cmd == "continue":
+                self.step_mode = "continue"
+                self.stop_frame = None
+                break
+            if cmd == "next":
+                self.step_mode = "next"
+                self.stop_frame = frame
+                break
+            if cmd == "stepIn":
+                self.step_mode = "step"
+                self.stop_frame = None
+                break
+            if cmd == "disconnect":
+                self.running = False
+                break
+
+        with self.state_lock:
+            self.paused = None
+
+        return self._trace if self.running else None
+
+    def _run_target(self, program, cwd, args):
+        target_abs = os.path.abspath(program)
+        target_dir = os.path.dirname(target_abs)
+        old_cwd = os.getcwd()
+        old_argv = sys.argv[:]
+        old_trace = sys.gettrace()
+        exit_code = 0
+        try:
+            os.chdir(cwd or target_dir)
+            if target_dir not in sys.path:
+                sys.path.insert(0, target_dir)
+            sys.argv = [target_abs] + list(args)
+            sys.settrace(self._trace)
+            runpy.run_path(target_abs, run_name="__main__")
+        except Exception as exc:
+            exit_code = 1
+            self.log(f"target error: {exc}")
+        finally:
+            sys.settrace(old_trace)
+            sys.argv = old_argv
+            os.chdir(old_cwd)
+            if self.running:
+                self.event("exited", {"exitCode": exit_code})
+                self.event("terminated", {})
+
+    def handle_request(self, req):
+        """Dispatch a single DAP request."""
+        cmd = req.get("command")
+        args = req.get("arguments") or {}
+
+        if cmd == "initialize":
+            self.reply(req, {
+                "supportsConfigurationDoneRequest": True,
+                "supportsFunctionBreakpoints": True,
+            })
+            if not self.initialized_sent:
+                self.event("initialized", {})
+                self.initialized_sent = True
+        elif cmd == "setBreakpoints":
+            src = args.get("source") or {}
+            path = os.path.abspath(src.get("path", ""))
+            lines = [bp["line"] for bp in (args.get("breakpoints") or []) if "line" in bp]
+            self.breakpoints[path] = set(lines)
+            verified = [{"verified": True, "line": ln} for ln in lines]
+            self.reply(req, {"breakpoints": verified})
+        elif cmd == "setFunctionBreakpoints":
+            funcs = args.get("functions") or []
+            names = [fn["name"] for fn in funcs if isinstance(fn, dict) and fn.get("name")]
+            self.function_breakpoints = set(names)
+            verified = [{"verified": True} for _ in names]
+            self.reply(req, {"breakpoints": verified})
+        elif cmd == "launch":
+            self._launch_args = args
+            self.reply(req, {})
+        elif cmd == "configurationDone":
+            self.reply(req, {})
+            program = self._launch_args.get("program")
+            if not program:
+                self.log("launch missing program")
+                return
+            worker = threading.Thread(
+                target=self._run_target,
+                args=(program, self._launch_args.get("cwd"), self._launch_args.get("args") or []),
+                daemon=True,
+            )
+            worker.start()
+        elif cmd == "threads":
+            self.reply(req, {"threads": [{"id": 1, "name": "MainThread"}]})
+        elif cmd == "stackTrace":
+            with self.state_lock:
+                stack = list(self.paused["stack"]) if self.paused else []
+            self.reply(req, {"stackFrames": stack, "totalFrames": len(stack)})
+        elif cmd == "scopes":
+            self.reply(req, {
+                "scopes": [
+                    {"name": "Locals", "variablesReference": 1, "expensive": False},
+                    {"name": "Globals", "variablesReference": 2, "expensive": True},
+                ]
+            })
+        elif cmd == "variables":
+            ref = args.get("variablesReference")
+            with self.state_lock:
+                paused = self.paused
+                src_map = {}
+                if paused:
+                    src_map = paused["locals"] if ref == 1 else paused["globals"] if ref == 2 else {}
+            vars_out = [
+                {
+                    "name": k,
+                    "value": json.dumps(tiny_debugger.serialize_value(v)),
+                    "variablesReference": 0,
+                }
+                for k, v in src_map.items()
+            ]
+            self.reply(req, {"variables": vars_out})
+        elif cmd == "continue":
+            self.cmd_queue.put("continue")
+            self.reply(req, {"allThreadsContinued": True})
+        elif cmd == "next":
+            self.cmd_queue.put("next")
+            self.reply(req, {})
+        elif cmd == "stepIn":
+            self.cmd_queue.put("stepIn")
+            self.reply(req, {})
+        elif cmd == "disconnect":
+            self.running = False
+            self.cmd_queue.put("disconnect")
+            self.reply(req, {})
+        else:
+            self.reply(req, {})
+
+    def serve(self):
+        """Main stdio DAP request loop."""
+        while self.running:
+            req = self.read_message()
+            if req is None:
+                break
+            if req.get("type") == "request":
+                self.handle_request(req)
+
+
+if __name__ == "__main__":
+    StdioDapAdapter().serve()
