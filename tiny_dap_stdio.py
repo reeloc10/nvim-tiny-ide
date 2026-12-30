@@ -40,9 +40,10 @@ class StdioDapAdapter:
         self.seq = 0
         self.breakpoints = {}  # abs_path -> set[int]
         self.function_breakpoints = set()
+        self._hit_function_frames = set()  # (id(frame), func_name)
         self.step_mode = "continue"
         self.stop_frame = None
-        self.paused = None  # dict(frame, locals, globals, stack)
+        self.paused = None  # dict(frame, locals, globals, stack, var_refs, next_ref)
         self.initialized_sent = False
         self.running = True
         self._launch_args = {}
@@ -122,17 +123,78 @@ class StdioDapAdapter:
             idx += 1
         return frames
 
-    def _matches_function_bp(self, frame):
-        func_name = frame.f_code.co_name
-        if func_name in self.function_breakpoints:
-            return True
-        if "main" in self.function_breakpoints and func_name == "<module>":
+    def _matches_function_bp(self, frame, event):
+        name = frame.f_code.co_name
+        if name not in self.function_breakpoints:
+            return False
+        key = (id(frame), name)
+        if event == "call" and key not in self._hit_function_frames:
+            self._hit_function_frames.add(key)
             return True
         return False
+
+    @staticmethod
+    def _is_expandable(val):
+        if isinstance(val, (dict, list, tuple, set, frozenset)):
+            return True
+        obj_dict = getattr(val, "__dict__", None)
+        return isinstance(obj_dict, dict) and bool(obj_dict)
+
+    @staticmethod
+    def _preview_value(val):
+        if isinstance(val, dict):
+            return f"dict ({len(val)})"
+        if isinstance(val, list):
+            return f"list ({len(val)})"
+        if isinstance(val, tuple):
+            return f"tuple ({len(val)})"
+        if isinstance(val, (set, frozenset)):
+            return f"{type(val).__name__} ({len(val)})"
+        obj_dict = getattr(val, "__dict__", None)
+        if isinstance(obj_dict, dict):
+            return f"{type(val).__name__} ({len(obj_dict)} attrs)"
+        try:
+            serialized = tiny_debugger.serialize_value(val)
+            return json.dumps(serialized)
+        except Exception:
+            return repr(val)
+
+    def _register_var_ref(self, paused, val):
+        ref = paused["next_ref"]
+        paused["next_ref"] += 1
+        paused["var_refs"][ref] = val
+        return ref
+
+    def _build_variable_entries(self, paused, val):
+        entries = []
+        if isinstance(val, dict):
+            items = [(str(k), v) for k, v in val.items()]
+        elif isinstance(val, (list, tuple)):
+            items = [(str(i), v) for i, v in enumerate(val)]
+        elif isinstance(val, (set, frozenset)):
+            items = [(f"[{i}]", v) for i, v in enumerate(sorted(val, key=repr))]
+        else:
+            obj_dict = getattr(val, "__dict__", None)
+            items = list(obj_dict.items()) if isinstance(obj_dict, dict) else []
+
+        for name, child in items:
+            expandable = self._is_expandable(child)
+            ref = self._register_var_ref(paused, child) if expandable else 0
+            entries.append({
+                "name": name,
+                "value": self._preview_value(child),
+                "type": type(child).__name__,
+                "variablesReference": ref,
+            })
+        return entries
 
     def _trace(self, frame, event, _arg):
         if not self.running:
             return None
+        if event in ("return", "exception"):
+            self._hit_function_frames.discard((id(frame), frame.f_code.co_name))
+            return self._trace
+
         if event == "call":
             filename = frame.f_code.co_filename
             if filename.startswith(("<frozen", "<string>", "<builtin>")):
@@ -146,30 +208,28 @@ class StdioDapAdapter:
                 or abs_path == os.path.abspath(tiny_debugger.__file__)
             ):
                 return None
-            return self._trace
-
-        if event != "line":
-            return self._trace
-
-        abs_path = os.path.abspath(frame.f_code.co_filename)
-        lineno = frame.f_lineno
-
-        stop = False
-        reason = "breakpoint"
-        if self.step_mode == "step":
-            stop = True
-            reason = "step"
-        elif self.step_mode == "next" and frame is self.stop_frame:
-            stop = True
-            reason = "step"
-        elif lineno in self.breakpoints.get(abs_path, ()):
-            stop = True
+            if self._matches_function_bp(frame, event):
+                reason = "function breakpoint"
+                stop = True
+            else:
+                return self._trace
+        elif event == "line":
+            abs_path = os.path.abspath(frame.f_code.co_filename)
+            lineno = frame.f_lineno
+            stop = False
             reason = "breakpoint"
-        elif self._matches_function_bp(frame):
-            stop = True
-            reason = "function breakpoint"
-
-        if not stop:
+            if self.step_mode == "step":
+                stop = True
+                reason = "step"
+            elif self.step_mode == "next" and frame is self.stop_frame:
+                stop = True
+                reason = "step"
+            elif lineno in self.breakpoints.get(abs_path, ()):
+                stop = True
+                reason = "breakpoint"
+            if not stop:
+                return self._trace
+        else:
             return self._trace
 
         local_vars, global_vars = tiny_debugger.TinyDebugger._collect_frame_state(frame)
@@ -180,6 +240,8 @@ class StdioDapAdapter:
                 "locals": local_vars,
                 "globals": global_vars,
                 "stack": stack,
+                "var_refs": {},
+                "next_ref": 10,
             }
 
         self.event("stopped", {
@@ -232,6 +294,7 @@ class StdioDapAdapter:
             sys.settrace(old_trace)
             sys.argv = old_argv
             os.chdir(old_cwd)
+            self._hit_function_frames.clear()
             if self.running:
                 self.event("exited", {"exitCode": exit_code})
                 self.event("terminated", {})
@@ -294,17 +357,17 @@ class StdioDapAdapter:
             ref = args.get("variablesReference")
             with self.state_lock:
                 paused = self.paused
-                src_map = {}
-                if paused:
-                    src_map = paused["locals"] if ref == 1 else paused["globals"] if ref == 2 else {}
-            vars_out = [
-                {
-                    "name": k,
-                    "value": json.dumps(tiny_debugger.serialize_value(v)),
-                    "variablesReference": 0,
-                }
-                for k, v in src_map.items()
-            ]
+                if not paused:
+                    self.reply(req, {"variables": []})
+                    return
+                if ref == 1:
+                    vars_out = self._build_variable_entries(paused, paused["locals"])
+                elif ref == 2:
+                    vars_out = self._build_variable_entries(paused, paused["globals"])
+                elif ref in paused["var_refs"]:
+                    vars_out = self._build_variable_entries(paused, paused["var_refs"][ref])
+                else:
+                    vars_out = []
             self.reply(req, {"variables": vars_out})
         elif cmd == "continue":
             self.cmd_queue.put("continue")
