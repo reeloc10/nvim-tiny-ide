@@ -213,6 +213,41 @@ class StdioDapAdapter:
             })
         return entries
 
+    def _resolve_frame(self, paused, frame_id):
+        frame = paused.get("frame")
+        if frame is None:
+            return None
+        if not isinstance(frame_id, int) or frame_id < 0:
+            return frame
+        curr = frame
+        idx = 0
+        while curr is not None and idx < frame_id:
+            curr = curr.f_back
+            idx += 1
+        return curr or frame
+
+    def _evaluate_expression(self, expr, frame_id):
+        expr = (expr or "").strip()
+        if not expr:
+            return "<empty expression>", 0
+        with self.state_lock:
+            paused = self.paused
+            if not paused:
+                return "<not paused>", 0
+            frame = self._resolve_frame(paused, frame_id)
+            if frame is not None:
+                ns_globals = dict(frame.f_globals)
+                ns_locals = dict(frame.f_locals)
+            else:
+                ns_globals = dict(paused.get("globals") or {})
+                ns_locals = dict(paused.get("locals") or {})
+            try:
+                val = eval(expr, ns_globals, ns_locals)
+                var_ref = self._register_var_ref(paused, val) if self._is_expandable(val) else 0
+                return repr(val), var_ref
+            except Exception as exc:
+                return f"<error: {type(exc).__name__}: {exc}>", 0
+
     def _trace(self, frame, event, _arg):
         if not self.running:
             return None
@@ -399,6 +434,15 @@ class StdioDapAdapter:
                 else:
                     vars_out = []
             self.reply(req, {"variables": vars_out})
+        elif cmd == "evaluate":
+            result_str, var_ref = self._evaluate_expression(
+                args.get("expression"),
+                args.get("frameId"),
+            )
+            self.reply(req, {
+                "result": result_str,
+                "variablesReference": var_ref,
+            })
         elif cmd == "continue":
             self.cmd_queue.put("continue")
             self.reply(req, {"allThreadsContinued": True})
