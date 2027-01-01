@@ -54,7 +54,7 @@ vim.opt.listchars = {
 -- vim.g.loaded_python3_provider = 1
 vim.opt.runtimepath:prepend("/vimspector")
 vim.opt.runtimepath:append("/vimspector_docs")
-vim.g.python3_host_prog = "/sysroot/usr/bin/python3"
+vim.g.python3_host_prog = "python3"
 vim.g.vimspector_enable_mappings = "HUMAN"
 vim.cmd("runtime plugin/vimspector.vim")
 
