@@ -21,21 +21,13 @@ YELLOW = "\033[33m"
 CYAN = "\033[36m"
 GRAY = "\033[90m"
 
-if len(sys.argv) < 3:
-    print("Usage: python3 tiny_debugger.py <nvim_pid> <target_script.py>")
-    sys.exit(1)
-
-nvim_pid = sys.argv[1]
-target_file = sys.argv[2]
-
-SOCKET_PATH = f"/dev/shm/tiny_debugger_{nvim_pid}.sock"
+SOCKET_PATH = None
 PY_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
-@atexit.register
 def cleanup_socket():
     """Remove the UNIX domain socket file on exit if it still exists."""
-    if os.path.exists(SOCKET_PATH):
+    if SOCKET_PATH and os.path.exists(SOCKET_PATH):
         try:
             os.unlink(SOCKET_PATH)
         except OSError:
@@ -389,12 +381,25 @@ def attach(target):
     sys.settrace(TinyDebugger.trace_calls)
 
 
-if __name__ == "__main__":
+def main(argv=None):
+    """Run the command-line debugger without side effects when imported."""
+    global SOCKET_PATH
+
+    args = sys.argv if argv is None else argv
+    if len(args) < 3:
+        print("Usage: python3 tiny_debugger.py <nvim_pid> <target_script.py>")
+        return 1
+
+    nvim_pid = args[1]
+    target_file = args[2]
+    SOCKET_PATH = f"/dev/shm/tiny_debugger_{nvim_pid}.sock"
+
     if not os.path.exists(target_file):
         print_error(f"Error: Target file '{target_file}' not found.")
-        sys.exit(1)
+        return 1
 
-    sys.argv = sys.argv[2:]
+    atexit.register(cleanup_socket)
+    sys.argv = args[2:]
     sys.path.insert(0, os.path.dirname(os.path.abspath(target_file)))
 
     attach(target_file)
@@ -402,3 +407,9 @@ if __name__ == "__main__":
         runpy.run_path(target_file, run_name="__main__")
     except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError) as e:
         print_error(f"[Debugger] Target error: {e}")
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

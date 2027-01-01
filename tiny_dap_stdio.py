@@ -12,19 +12,7 @@ import runpy
 import sys
 import threading
 
-_orig_argv = sys.argv[:]
-try:
-    sys.argv = [_orig_argv[0], "0", "__dap_shim__"]
-    import tiny_debugger
-finally:
-    sys.argv = _orig_argv
-
-_shim_socket = "/dev/shm/tiny_debugger_0.sock"
-if os.path.exists(_shim_socket):
-    try:
-        os.unlink(_shim_socket)
-    except OSError:
-        pass
+import tiny_debugger
 
 
 class _DapOutputStream(io.TextIOBase):
@@ -224,7 +212,7 @@ class StdioDapAdapter:
         while curr is not None and idx < frame_id:
             curr = curr.f_back
             idx += 1
-        return curr or frame
+        return curr
 
     def _evaluate_expression(self, expr, frame_id):
         expr = (expr or "").strip()
@@ -265,6 +253,7 @@ class StdioDapAdapter:
                 or "lib/python" in abs_path
                 or "/usr/lib" in abs_path
                 or "/usr/lib64" in abs_path
+                or abs_path == os.path.abspath(__file__)
                 or abs_path == os.path.abspath(tiny_debugger.__file__)
             ):
                 return None
@@ -281,10 +270,15 @@ class StdioDapAdapter:
             if self.step_mode == "step":
                 stop = True
                 reason = "step"
-            elif self.step_mode == "next" and frame is self.stop_frame:
-                stop = True
-                reason = "step"
-            elif lineno in self.breakpoints.get(abs_path, ()):
+            elif self.step_mode == "next" and self.stop_frame is not None:
+                curr = frame
+                while curr is not None and curr is not self.stop_frame:
+                    curr = curr.f_back
+                if curr is None:
+                    self.stop_frame = frame
+                    stop = True
+                    reason = "step"
+            if not stop and lineno in self.breakpoints.get(abs_path, ()):
                 stop = True
                 reason = "breakpoint"
             if not stop:
@@ -373,6 +367,7 @@ class StdioDapAdapter:
             self.reply(req, {
                 "supportsConfigurationDoneRequest": True,
                 "supportsFunctionBreakpoints": True,
+                "exceptionBreakpointFilters": [],
             })
             if not self.initialized_sent:
                 self.event("initialized", {})
@@ -390,15 +385,29 @@ class StdioDapAdapter:
             self.function_breakpoints = set(names)
             verified = [{"verified": True} for _ in names]
             self.reply(req, {"breakpoints": verified})
+        elif cmd == "setExceptionBreakpoints":
+            filters = args.get("filters") or []
+            if filters:
+                self.reply(
+                    req,
+                    success=False,
+                    message="Exception breakpoints are not supported",
+                )
+            else:
+                self.reply(req, {})
         elif cmd == "launch":
-            self._launch_args = args
-            self.reply(req, {})
+            if not args.get("program"):
+                self.reply(req, success=False, message="launch requires a program path")
+            else:
+                self._launch_args = args
+                self.reply(req, {})
         elif cmd == "configurationDone":
-            self.reply(req, {})
             program = self._launch_args.get("program")
             if not program:
                 self.log("launch missing program")
+                self.reply(req, success=False, message="launch requires a program path")
                 return
+            self.reply(req, {})
             worker = threading.Thread(
                 target=self._run_target,
                 args=(program, self._launch_args.get("cwd"), self._launch_args.get("args") or []),
@@ -412,12 +421,30 @@ class StdioDapAdapter:
                 stack = list(self.paused["stack"]) if self.paused else []
             self.reply(req, {"stackFrames": stack, "totalFrames": len(stack)})
         elif cmd == "scopes":
-            self.reply(req, {
-                "scopes": [
-                    {"name": "Locals", "variablesReference": 1, "expensive": False},
-                    {"name": "Globals", "variablesReference": 2, "expensive": True},
-                ]
-            })
+            with self.state_lock:
+                paused = self.paused
+                frame_id = args.get("frameId")
+                frame = self._resolve_frame(paused, frame_id) if paused else None
+                if not paused:
+                    scopes = []
+                elif type(frame_id) is not int or frame_id < 0 or frame is None:
+                    self.reply(req, success=False, message="Invalid frameId for scopes request")
+                    return
+                else:
+                    local_vars, global_vars = tiny_debugger.TinyDebugger._collect_frame_state(frame)
+                    scopes = [
+                        {
+                            "name": "Locals",
+                            "variablesReference": self._register_var_ref(paused, local_vars),
+                            "expensive": False,
+                        },
+                        {
+                            "name": "Globals",
+                            "variablesReference": self._register_var_ref(paused, global_vars),
+                            "expensive": True,
+                        },
+                    ]
+            self.reply(req, {"scopes": scopes})
         elif cmd == "variables":
             ref = args.get("variablesReference")
             with self.state_lock:
@@ -425,11 +452,7 @@ class StdioDapAdapter:
                 if not paused:
                     self.reply(req, {"variables": []})
                     return
-                if ref == 1:
-                    vars_out = self._build_variable_entries(paused, paused["locals"])
-                elif ref == 2:
-                    vars_out = self._build_variable_entries(paused, paused["globals"])
-                elif ref in paused["var_refs"]:
+                if ref in paused["var_refs"]:
                     vars_out = self._build_variable_entries(paused, paused["var_refs"][ref])
                 else:
                     vars_out = []
@@ -457,7 +480,7 @@ class StdioDapAdapter:
             self.cmd_queue.put("disconnect")
             self.reply(req, {})
         else:
-            self.reply(req, {})
+            self.reply(req, success=False, message=f"Unsupported DAP request: {cmd}")
 
     def serve(self):
         """Main stdio DAP request loop."""
